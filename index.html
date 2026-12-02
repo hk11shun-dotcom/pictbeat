@@ -107,8 +107,8 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
   <details>
     <summary>設定（判定の厳しさ・曲の差し替え）</summary>
     <div class="field">
-      <label for="thr" id="thrLabel">判定の厳しさ：OKライン 80%（PERFECT 90%）</label>
-      <input type="range" id="thr" min="50" max="95" step="5" value="80">
+      <label for="thr" id="thrLabel">判定の厳しさ：OKライン 75%（PERFECT 85%）</label>
+      <input type="range" id="thr" min="50" max="95" step="5" value="75">
     </div>
     <p>Sunoなどで作った曲に差し替えられます。BPMと「0拍目が曲の何秒目か」を合わせると、譜面（拍の位置）はそのまま使えます。</p>
     <div class="row">
@@ -127,8 +127,8 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <summary>あそびかた・しくみ</summary>
     <ul>
       <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。白い人型に重なると曲が始まります。</li>
-      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に届く0.8秒前から（判定枠が緑になります）。その間に OKライン 以上のポーズを0.3秒キープできれば OK、キープ中ずっと PERFECTライン 以上なら PERFECT。届くまでに決まらなければ BAD です。</li>
-      <li>腕・脚の8部位は、角度のずれが10°以内で満点、45°で0点です。1か所でも約27°以上ずれていると成立しません。</li>
+      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に届く0.8秒前から（判定枠が緑になります）。その間に OKライン 以上のポーズを0.25秒キープできれば OK、キープ中ずっと PERFECTライン 以上なら PERFECT。届くまでに決まらなければ BAD です。</li>
+      <li>腕・脚の8部位は、角度のずれが12°以内で満点、50°で0点です。1か所でも約35°以上ずれていると成立しません。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
       <li>PERFECT と OK でボスにダメージ。連続で決めるとコンボボーナスでスコアが伸びます。</li>
@@ -185,7 +185,7 @@ const LIMBS = [
   { key: "LTH", a: "LH", b: "LK" }, { key: "LSH", a: "LK", b: "LA" },
   { key: "RTH", a: "RH", b: "RK" }, { key: "RSH", a: "RK", b: "RA" },
 ];
-const PERFECT_WITHIN = 10, ZERO_BEYOND = 45, LIMB_MIN = 0.5, MIN_VISIBILITY = 0.5;
+const PERFECT_WITHIN = 12, ZERO_BEYOND = 50, LIMB_MIN = 0.4, MIN_VISIBILITY = 0.5;
 const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 };
 
 // ---------- ゲームの数値 ----------
@@ -193,7 +193,7 @@ const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まる
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
 const APPROACH = 2.0;        // ノーツが現れてから判定枠に届くまで（秒）
 const GRACE = 0.15;          // 判定枠に届いてからこの秒数までに決まらなければ BAD
-const HOLD = 0.3;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
+const HOLD = 0.25;           // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
 const ACCEPT = 0.8;          // 判定枠に届く何秒前から受け付けるか（カードが見えてすぐには決まらない）
 const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
 
@@ -215,7 +215,7 @@ document.body.appendChild(video);
 let modelReadyResolve; const modelReady = new Promise(r => { modelReadyResolve = r; });
 
 let landmarker = null, mode = null, mirror = true, lastVideoTime = -1;
-let threshold = 80, perfectLine = 90;
+let threshold = 75, perfectLine = 85;
 let actx = null, noiseBuf = null, songBuffer = null;
 let game = null, joints = null, rafOn = false;
 let wakeLock = null;
@@ -234,7 +234,7 @@ function matchPose(J, target) {
     if (!a || !b) { per[L.key] = null; continue; }
     const s = limbScore(angleDiff(angleDeg(a, b), target.angles[L.key])); per[L.key] = s; sum += s;
   }
-  // 1か所でも大きくずれている（約27°以上）・映っていない部位があれば、そのポーズは成立させない
+  // 1か所でも大きくずれている（約35°以上）・映っていない部位があれば、そのポーズは成立させない
   const minLimb = Math.min(...LIMBS.map(L => per[L.key] ?? 0));
   return { score: sum / LIMBS.length * 100, per, minLimb };
 }
