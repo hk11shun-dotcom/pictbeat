@@ -188,9 +188,10 @@ const BOSS_HP = 90, DMG = { PERFECT: 15, OK: 12 }, PTS = { PERFECT: 1000, OK: 60
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
 const W = 720, H = 1280;
-const LANE = { y: 186, h: 214 }, JUDGE_X = 128, CARD = { w: 150, h: 186 };
-const CAM = { x: 0, y: 410, w: 720, h: 862 };
-const ENEMY = { x: 98, y: 92, r: 60 };
+const LANE = { y: 150, h: 300 }, JUDGE_X = 136, CARD = { w: 228, h: 276 };
+const CAM = { x: 0, y: 456, w: 720, h: 816 };
+const ENEMY = { x: 80, y: 80, r: 50 };
+const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
 
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
@@ -429,7 +430,7 @@ function finish() {
 const FONT = (px) => `${px}px "Dela Gothic One", "Hiragino Sans", sans-serif`;
 const COLORS = { PERFECT: "#7fe7ff", OK: "#3ddc97", BAD: "#ff5d6c" };
 
-function drawPictogram(c, angles, box, color) {
+function drawPictogram(c, angles, box, color, thick = 0.14) {
   const dir = (deg, len, from) => ({ x: from.x + Math.cos(deg * Math.PI / 180) * len, y: from.y - Math.sin(deg * Math.PI / 180) * len });
   const sh = { x: 0, y: 0.08 }, neck = { x: 0, y: 0 }, hip = { x: 0, y: 1 }, lh = { x: -0.06, y: 1 }, rh = { x: 0.06, y: 1 };
   const LE = dir(angles.LUA, 0.5, sh), LW = dir(angles.LFA, 0.46, LE), RE = dir(angles.RUA, 0.5, sh), RW = dir(angles.RFA, 0.46, RE);
@@ -441,7 +442,7 @@ function drawPictogram(c, angles, box, color) {
   const pad = 0.14, s = Math.min(box.w / (maxX - minX + pad * 2), box.h / (maxY - minY + pad * 2));
   const ox = box.x + box.w / 2 - (minX + maxX) / 2 * s, oy = box.y + box.h / 2 - (minY + maxY) / 2 * s;
   const T = (p) => ({ x: ox + p.x * s, y: oy + p.y * s });
-  const lw = s * 0.14;
+  const lw = s * thick;
   c.strokeStyle = color; c.fillStyle = color; c.lineCap = "round"; c.lineJoin = "round";
   const poly = (...ps) => { c.beginPath(); ps.map(T).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); };
   c.lineWidth = lw * 1.5; poly(neck, hip); c.lineWidth = lw;
@@ -501,17 +502,17 @@ function drawHud(t) {
   drawEnemy(t);
   // HP バー
   G.hpShown += (G.hp - G.hpShown) * 0.15;
-  const bx = 190, by = 34, bw = 500, bh = 24;
+  const bx = 160, by = 30, bw = 540, bh = 24;
   g.fillStyle = "#9aa4c2"; g.font = FONT(20); g.textAlign = "left"; g.textBaseline = "alphabetic";
   g.fillText(G.defeatT != null ? "BOSS  撃破！" : "BOSS", bx, by - 8);
   roundRect(bx, by, bw, bh, 12); g.fillStyle = "#2a3356"; g.fill();
   if (G.hpShown > 0.3) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 12); g.fillStyle = "#ff4fa3"; g.fill(); }
   // スコアとコンボ
   g.fillStyle = "#eef2fb"; g.font = FONT(52); g.textAlign = "right";
-  g.fillText(G.score.toLocaleString("ja-JP"), 700, 128);
-  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 160);
+  g.fillText(G.score.toLocaleString("ja-JP"), 700, 112);
+  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 138);
   g.textAlign = "left";
-  if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(36); g.fillText(`${G.combo}`, bx, 128); g.font = FONT(18); g.fillText("COMBO", bx, 160); }
+  if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(36); g.fillText(`${G.combo}`, bx, 112); g.font = FONT(18); g.fillText("COMBO", bx, 138); }
 }
 
 function drawLane(t) {
@@ -543,9 +544,9 @@ function drawLane(t) {
     const cy = LANE.y + LANE.h / 2;
     g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
     roundRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 14); g.fillStyle = col; g.fill();
-    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 8, y: -CARD.h / 2 + 6, w: CARD.w - 16, h: CARD.h - 40 }, "#1a1400");
-    g.fillStyle = "#1a1400"; g.font = FONT(17); g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 18);
+    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 2, w: CARD.w - 8, h: CARD.h - 40 }, "#1a1400", 0.19);
+    g.fillStyle = "#1a1400"; g.font = FONT(24); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 22);
     g.restore();
   }
 }
@@ -619,6 +620,14 @@ function frame() {
     g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", 20, CAM.y + 16);
     joints = demoJoints(t);
     if (!G.finished) updateJudging(joints, t);
+  }
+  // 次のポーズのお手本を、カメラの上に大きく薄く重ねる（届く1.6秒前から）
+  const guide = G.notes.find(n => !n.grade && n.time - t < 1.6);
+  if (guide) {
+    const a = Math.min(1, (1.6 - (guide.time - t)) / 0.5) * 0.42;
+    ghostG.clearRect(0, 0, CAM.w, CAM.h);
+    drawPictogram(ghostG, POSES[guide.pose].angles, { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }, "#ffd23f", 0.2);
+    g.save(); g.globalAlpha = a; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
   }
   // 自分の棒人間（いちばん近いノーツとの一致を色で表示）
   if (joints) {
