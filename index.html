@@ -90,7 +90,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <div class="panelover" id="titlePanel">
       <div class="logo">ピクト<span>ビート</span></div>
       <div class="songname" id="songName">1曲目</div>
-      <p class="howto">奥からポーズの形の穴があいた壁が迫ってくる。ぶつかる前に同じポーズを決めて、穴をくぐり抜けよう。決まるたびにボスにダメージ！</p>
+      <p class="howto">右から流れてくるピクトグラムが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
   </div>
@@ -127,7 +127,8 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <summary>あそびかた・しくみ</summary>
     <ul>
       <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。白い人型に重なると曲が始まります。</li>
-      <li>壁は自分の位置に来る約2秒前に奥から現れます。壁が見えてから自分の位置に来るまでの間に、一致度が OKライン 以上のポーズを0.3秒キープできれば OK（壁が緑に）、キープ中ずっと PERFECTライン 以上なら PERFECT。腕・脚の8部位はそれぞれ角度のずれが10°以内で満点、45°で0点です。1か所でも約27°以上ずれていると成立しません。間に合わなければ BAD（壁が赤に）です。壁は手前から1枚ずつ判定します。上の帯には次に来るポーズが並びます。</li>
+      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に届く0.8秒前から（判定枠が緑になります）。その間に OKライン 以上のポーズを0.3秒キープできれば OK、キープ中ずっと PERFECTライン 以上なら PERFECT。届くまでに決まらなければ BAD です。</li>
+      <li>腕・脚の8部位は、角度のずれが10°以内で満点、45°で0点です。1か所でも約27°以上ずれていると成立しません。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
       <li>PERFECT と OK でボスにダメージ。連続で決めるとコンボボーナスでスコアが伸びます。</li>
@@ -193,18 +194,16 @@ const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒
 const APPROACH = 2.0;        // ノーツが現れてから判定枠に届くまで（秒）
 const GRACE = 0.15;          // 判定枠に届いてからこの秒数までに決まらなければ BAD
 const HOLD = 0.3;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
+const ACCEPT = 0.8;          // 判定枠に届く何秒前から受け付けるか（カードが見えてすぐには決まらない）
 const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
 const W = 720, H = 1280;
-const NEXT = { y: 150, h: 112 };                 // 次に来るポーズの小さな一覧
-const CAM = { x: 0, y: 268, w: 720, h: 1004 };   // カメラ映像と壁を描く範囲
-const VP = { x: W / 2, y: CAM.y + CAM.h * 0.36 }; // 壁が湧いてくる奥の点（消失点）
+const LANE = { y: 150, h: 300 }, JUDGE_X = 136, CARD = { w: 228, h: 276 };
+const CAM = { x: 0, y: 456, w: 720, h: 816 };
+const GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }; // お手本を描く範囲（カメラ枠内の座標）
 const ENEMY = { x: 80, y: 80, r: 50 };
-const WALL_DEPTH = 5;   // 壁が現れたときの遠さ（大きいほど小さく見える）
-const HOLE = 0.34;      // 壁の穴の太さ（ピクトグラムの線の太さ。大きいほど通りやすい）
-const WALL_RES = 0.5;   // 壁画像の解像度（軽くするため半分）
-const ghost = document.createElement("canvas"); ghost.width = W; ghost.height = H; const ghostG = ghost.getContext("2d");
+const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
 
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
@@ -279,10 +278,14 @@ function demoJoints(t) {
     let d = ((next ? next[key] : prev[key]) - prev[key]) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
     ang[key] = prev[key] + d * k + Math.sin(t * 3 + key.length * 1.7 + key.charCodeAt(1)) * 4;
   }
-  const P = pictoPoints(ang), bob = Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
-  const T = (p) => { const q = STAGE.T(p); return { x: q.x, y: q.y + bob }; };
-  const J = { nose: T(P.head), LS: T(P.sh), RS: T(P.sh), LE: T(P.LE), LW: T(P.LW), RE: T(P.RE), RW: T(P.RW),
-    LH: T(P.lh), RH: T(P.rh), LK: T(P.LK), LA: T(P.LA), RK: T(P.RK), RA: T(P.RA) };
+  const S = 250, cx = W / 2, top = CAM.y + 180 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
+  const T = (x, y) => ({ x: cx + x * S, y: top + y * S });
+  const dir = (deg, len, p) => ({ x: p.x + Math.cos(deg * Math.PI / 180) * len * S, y: p.y - Math.sin(deg * Math.PI / 180) * len * S });
+  const J = { nose: T(0, -0.25), LS: T(-0.16, 0.1), RS: T(0.16, 0.1), LH: T(-0.1, 1.0), RH: T(0.1, 1.0) };
+  J.LE = dir(ang.LUA, 0.42, J.LS); J.LW = dir(ang.LFA, 0.4, J.LE);
+  J.RE = dir(ang.RUA, 0.42, J.RS); J.RW = dir(ang.RFA, 0.4, J.RE);
+  J.LK = dir(ang.LTH, 0.5, J.LH); J.LA = dir(ang.LSH, 0.48, J.LK);
+  J.RK = dir(ang.RTH, 0.5, J.RH); J.RA = dir(ang.RSH, 0.48, J.RK);
   return J;
 }
 
@@ -397,7 +400,7 @@ function positionCheck(J, sil) {
 const songTime = () => game.t0 == null ? -PREP_SEC - 1 : actx.currentTime - game.t0;
 
 function judge(n, grade, t) {
-  n.grade = grade; n.gradeT = t;
+  n.grade = grade; n.gradeT = t; n.gradeX = JUDGE_X + Math.max(0, n.time - t) * (W - JUDGE_X) / APPROACH;
   const G = game; G.counts[grade]++;
   if (grade === "BAD") G.combo = 0;
   else {
@@ -418,13 +421,13 @@ function judge(n, grade, t) {
   G.fx.push({ kind: "judge", t, grade, score: Math.round(n.best) });
   sfx(grade);
 }
-// 「間に合わせる」判定：壁は手前から1枚ずつ。壁が見えてから自分の位置に来るまでに、
+// 「間に合わせる」判定：ノーツは前から1つずつ。判定枠に届く ACCEPT 秒前から受付開始。
 // OKライン以上のポーズを HOLD 秒キープできたら成立。キープ中の最低一致度が PERFECT ライン以上なら PERFECT
 function updateJudging(J, t) {
   for (const n of game.notes) {
     if (n.grade) continue;
     if (t > n.time + GRACE) { judge(n, "BAD", t); continue; }
-    if (t >= n.time - APPROACH) {
+    if (t >= n.time - ACCEPT) {
       const m = J ? matchPose(J, POSES[n.pose]) : null, sc = m && m.minLimb >= LIMB_MIN ? m.score : 0;
       n.best = Math.max(n.best, sc);
       if (sc >= threshold) {
@@ -470,57 +473,25 @@ function finish() {
 const FONT = (px) => `${px}px "Dela Gothic One", "Hiragino Sans", sans-serif`;
 const COLORS = { PERFECT: "#7fe7ff", OK: "#3ddc97", BAD: "#ff5d6c" };
 
-// ピクトグラムの形（単位：胴の長さ=1）。L/R は画面の左右
-function pictoPoints(angles) {
+function drawPictogram(c, angles, box, color, thick = 0.14) {
   const dir = (deg, len, from) => ({ x: from.x + Math.cos(deg * Math.PI / 180) * len, y: from.y - Math.sin(deg * Math.PI / 180) * len });
   const sh = { x: 0, y: 0.08 }, neck = { x: 0, y: 0 }, hip = { x: 0, y: 1 }, lh = { x: -0.06, y: 1 }, rh = { x: 0.06, y: 1 };
   const LE = dir(angles.LUA, 0.5, sh), LW = dir(angles.LFA, 0.46, LE), RE = dir(angles.RUA, 0.5, sh), RW = dir(angles.RFA, 0.46, RE);
   const LK = dir(angles.LTH, 0.58, lh), LA = dir(angles.LSH, 0.56, LK), RK = dir(angles.RTH, 0.58, rh), RA = dir(angles.RSH, 0.56, RK);
-  return { sh, neck, hip, lh, rh, LE, LW, RE, RW, LK, LA, RK, RA, head: { x: 0, y: -0.3 }, headR: 0.2 };
-}
-function pictoBounds(P) {
-  const pts = [P.LE, P.LW, P.RE, P.RW, P.LK, P.LA, P.RK, P.RA, { x: -P.headR, y: P.head.y - P.headR }, { x: P.headR, y: P.head.y + P.headR }];
-  return { minX: Math.min(...pts.map(p => p.x)), maxX: Math.max(...pts.map(p => p.x)), minY: Math.min(...pts.map(p => p.y)), maxY: Math.max(...pts.map(p => p.y)) };
-}
-function fitTransform(b, box, pad = 0.14) {
-  const s = Math.min(box.w / (b.maxX - b.minX + pad * 2), box.h / (b.maxY - b.minY + pad * 2));
-  const ox = box.x + box.w / 2 - (b.minX + b.maxX) / 2 * s, oy = box.y + box.h / 2 - (b.minY + b.maxY) / 2 * s;
-  return { s, T: (p) => ({ x: ox + p.x * s, y: oy + p.y * s }) };
-}
-function drawPicto(c, P, X, color, thick) {
-  const { T, s } = X, lw = s * thick;
+  const headR = 0.2, head = { x: 0, y: -0.3 };
+  const pts = [LE, LW, RE, RW, LK, LA, RK, RA, { x: -headR, y: head.y - headR }, { x: headR, y: head.y + headR }];
+  const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+  const minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+  const pad = 0.14, s = Math.min(box.w / (maxX - minX + pad * 2), box.h / (maxY - minY + pad * 2));
+  const ox = box.x + box.w / 2 - (minX + maxX) / 2 * s, oy = box.y + box.h / 2 - (minY + maxY) / 2 * s;
+  const T = (p) => ({ x: ox + p.x * s, y: oy + p.y * s });
+  const lw = s * thick;
   c.strokeStyle = color; c.fillStyle = color; c.lineCap = "round"; c.lineJoin = "round";
   const poly = (...ps) => { c.beginPath(); ps.map(T).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); };
-  c.lineWidth = lw * 1.5; poly(P.neck, P.hip); c.lineWidth = lw;
-  poly(P.sh, P.LE, P.LW); poly(P.sh, P.RE, P.RW); poly(P.lh, P.LK, P.LA); poly(P.rh, P.RK, P.RA);
-  const h = T(P.head); c.beginPath(); c.arc(h.x, h.y, P.headR * s + Math.max(0, lw - s * 0.14) * 0.5, 0, Math.PI * 2); c.fill();
-}
-// カード用：1つのポーズを箱いっぱいに描く
-function drawPictogram(c, angles, box, color, thick = 0.14) {
-  const P = pictoPoints(angles); drawPicto(c, P, fitTransform(pictoBounds(P), box), color, thick);
-}
-// ステージ用：どのポーズも同じ大きさ・同じ位置になるよう、全ポーズが収まる共通の拡大率を使う
-const STAGE = (() => {
-  const bs = Object.values(POSES).map(p => pictoBounds(pictoPoints(p.angles)));
-  const b = { minX: Math.min(...bs.map(x => x.minX)), maxX: Math.max(...bs.map(x => x.maxX)), minY: Math.min(...bs.map(x => x.minY)), maxY: Math.max(...bs.map(x => x.maxY)) };
-  return fitTransform(b, { x: CAM.x + 30, y: CAM.y + 24, w: CAM.w - 60, h: CAM.h - 48 }, 0.2);
-})();
-// 壁の画像（ポーズ×状態ごとに1回だけ作る）
-const wallCache = {};
-const WALL_COLORS = { normal: "#2f6fe0", ok: "#2bb37a", bad: "#d8434f" };
-function wallImage(pose, state) {
-  const key = pose + ":" + state; if (wallCache[key]) return wallCache[key];
-  const c = document.createElement("canvas"); c.width = CAM.w * WALL_RES; c.height = CAM.h * WALL_RES;
-  const x = c.getContext("2d"); x.scale(WALL_RES, WALL_RES);
-  x.fillStyle = WALL_COLORS[state]; x.fillRect(0, 0, CAM.w, CAM.h);
-  x.fillStyle = "rgba(255,255,255,.08)";
-  for (let y = 90; y < CAM.h; y += 120) x.fillRect(0, y, CAM.w, 4);
-  x.strokeStyle = "rgba(255,255,255,.9)"; x.lineWidth = 14; x.strokeRect(7, 7, CAM.w - 14, CAM.h - 14);
-  const X = { s: STAGE.s, T: (p) => { const q = STAGE.T(p); return { x: q.x - CAM.x, y: q.y - CAM.y }; } };
-  const P = pictoPoints(POSES[pose].angles);
-  drawPicto(x, P, X, "#ffffff", HOLE + 0.07);                  // 穴のふち
-  x.globalCompositeOperation = "destination-out"; drawPicto(x, P, X, "#000", HOLE); // 穴をあける
-  wallCache[key] = c; return c;
+  c.lineWidth = lw * 1.5; poly(neck, hip); c.lineWidth = lw;
+  poly(sh, LE, LW); poly(sh, RE, RW); poly(lh, LK, LA); poly(rh, RK, RA);
+  const h = T(head); c.beginPath(); c.arc(h.x, h.y, headR * s, 0, Math.PI * 2); c.fill();
+  return { head: h, headR: headR * s, hip: T(hip), LA: T(LA), RA: T(RA) };
 }
 function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
@@ -571,7 +542,7 @@ function drawEnemy(t) {
 
 function drawHud(t) {
   const G = game;
-  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, NEXT.y);
+  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
   drawEnemy(t);
   // HP バー
   G.hpShown += (G.hp - G.hpShown) * 0.15;
@@ -588,52 +559,41 @@ function drawHud(t) {
   if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(36); g.fillText(`${G.combo}`, bx, 112); g.font = FONT(18); g.fillText("COMBO", bx, 138); }
 }
 
-// 走っている感じ：奥へ向かう2本のレールと、手前へ流れてくる目盛り
-function drawRunway(t) {
-  const G = game, bottom = CAM.y + CAM.h, spread = 0.62;
-  const L = { x: VP.x - CAM.w * spread, y: bottom }, R = { x: VP.x + CAM.w * spread, y: bottom };
-  g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip();
-  g.strokeStyle = "rgba(255,210,63,.35)"; g.lineWidth = 4;
-  g.beginPath(); g.moveTo(VP.x, VP.y); g.lineTo(L.x, L.y); g.moveTo(VP.x, VP.y); g.lineTo(R.x, R.y); g.stroke();
-  const phase = G.t0 == null ? 0 : ((t / G.spb) % 1 + 1) % 1;
-  for (let i = 0; i < 8; i++) {
-    const z = (i + 1 - phase) * 0.8, k = 1 / (1 + z);
-    const y = VP.y + (bottom - VP.y) * k, hw = CAM.w * spread * k;
-    g.strokeStyle = `rgba(255,210,63,${(0.45 * k + 0.05).toFixed(3)})`; g.lineWidth = 2 + 8 * k;
-    g.beginPath(); g.moveTo(VP.x - hw, y); g.lineTo(VP.x - hw + 40 * k, y); g.moveTo(VP.x + hw, y); g.lineTo(VP.x + hw - 40 * k, y); g.stroke();
-  }
-  g.restore();
-}
-// 奥から迫ってくる穴あきの壁。ノーツの時刻にちょうど自分の位置（実寸）に来る
-function drawWalls(t) {
+function drawLane(t) {
   const G = game;
-  g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip();
+  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, LANE.y, W, LANE.h);
+  // 拍の目盛り（拍ごとに流れる線）
+  const speed = (W - JUDGE_X) / APPROACH;
+  const firstBeat = Math.floor(t / G.spb) - 1;
+  for (let b = firstBeat; b < firstBeat + Math.ceil(APPROACH / G.spb) + 6; b++) {
+    const x = JUDGE_X + (b * G.spb - t) * speed; if (x < JUDGE_X || x > W) continue;
+    g.fillStyle = b % 4 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)";
+    g.fillRect(x - 1.5, LANE.y + 10, 3, LANE.h - 20);
+  }
+  // 判定枠（拍に合わせて脈打つ）
+  const ph = t >= 0 ? (t / G.spb) % 1 : 1, pulse = 1 + 0.05 * Math.max(0, 1 - ph * 4);
+  const fw = (CARD.w + 20) * pulse, fh = (CARD.h + 18) * pulse;
+  roundRect(JUDGE_X - fw / 2, LANE.y + LANE.h / 2 - fh / 2, fw, fh, 18);
+  const act = G.notes.find(n => !n.grade), open = act && t >= act.time - ACCEPT;
+  g.lineWidth = open ? 12 : 6; g.strokeStyle = open ? "#3ddc97" : "#ffd23f"; g.stroke();
+  // ノーツ（遠いものから描く）
   for (let i = G.notes.length - 1; i >= 0; i--) {
-    const n = G.notes[i], d = (n.time - t) / APPROACH;
-    if (d > 1 || d < -0.12) continue;
-    let k, a;
-    if (d >= 0) { k = 1 / (1 + WALL_DEPTH * d); a = 0.55 + 0.4 * Math.min(1, d * 1.6); a *= Math.min(1, (1 - d) * 6); }
-    else { k = 1 - d * 5; a = 0.55 * (1 + d / 0.12); }
-    const img = wallImage(n.pose, n.grade === "BAD" ? "bad" : n.grade ? "ok" : "normal");
-    const x = VP.x + (CAM.x - VP.x) * k, y = VP.y + (CAM.y - VP.y) * k;
-    g.globalAlpha = Math.max(0, a); g.drawImage(img, x, y, CAM.w * k, CAM.h * k);
-  }
-  g.restore(); g.globalAlpha = 1;
-}
-// 上の帯：これから来るポーズ（先頭がいま決めるポーズ）
-function drawNext(t) {
-  const G = game;
-  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, NEXT.y, W, NEXT.h);
-  g.fillStyle = "#9aa4c2"; g.font = FONT(20); g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("NEXT", 18, NEXT.y + NEXT.h / 2);
-  const up = G.notes.filter(n => !n.grade && n.time - t < APPROACH + 4 * G.spb).slice(0, 5);
-  up.forEach((n, i) => {
-    const w = i === 0 ? 150 : 96, h = i === 0 ? 100 : 80, x = i === 0 ? 92 : 92 + 160 + (i - 1) * 106, y = NEXT.y + (NEXT.h - h) / 2;
-    g.save(); g.globalAlpha = i === 0 ? 1 : 0.55;
-    roundRect(x, y, w, h, 10); g.fillStyle = "#ffd23f"; g.fill();
-    drawPictogram(g, POSES[n.pose].angles, { x: x + 4, y: y + 2, w: i === 0 ? 70 : w - 8, h: h - 4 }, "#1a1400", 0.18);
-    if (i === 0) { g.fillStyle = "#1a1400"; g.font = FONT(17); g.textAlign = "left"; g.fillText(POSES[n.pose].name, x + 72, y + h / 2, 74); }
+    const n = G.notes[i], dt = n.time - t;
+    if (dt > APPROACH + 0.3) continue;
+    let x = JUDGE_X + Math.max(0, dt) * speed, alpha = 1, sc = 1, col = "#ffd23f";
+    if (n.grade) {
+      const k = (t - n.gradeT) / 0.4; if (k > 1) continue;
+      alpha = 1 - k; sc = 1 + k * 0.35; col = COLORS[n.grade];
+      x = n.gradeX;
+    } else if (dt < 0) x = JUDGE_X;
+    const cy = LANE.y + LANE.h / 2;
+    g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
+    roundRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 14); g.fillStyle = col; g.fill();
+    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 2, w: CARD.w - 8, h: CARD.h - 40 }, "#1a1400", 0.19);
+    g.fillStyle = "#1a1400"; g.font = FONT(24); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 22);
     g.restore();
-  });
+  }
 }
 
 function drawFx(t) {
@@ -642,7 +602,7 @@ function drawFx(t) {
   for (const f of G.fx) {
     const k = (t - f.t);
     if (f.kind === "beam" && k < 0.25) {
-      const p = k / 0.25, sx = W / 2, sy = CAM.y + CAM.h * 0.4, ex = ENEMY.x, ey = ENEMY.y;
+      const p = k / 0.25, sx = JUDGE_X, sy = LANE.y + 20, ex = ENEMY.x, ey = ENEMY.y;
       const x = sx + (ex - sx) * p, y = sy + (ey - sy) * p;
       g.fillStyle = COLORS[f.grade];
       for (let i = 0; i < 5; i++) { g.globalAlpha = 1 - i * 0.18; g.beginPath(); g.arc(x - (ex - sx) * i * 0.04, y - (ey - sy) * i * 0.04, 16 - i * 2, 0, Math.PI * 2); g.fill(); }
@@ -654,7 +614,7 @@ function drawFx(t) {
     }
     if (f.kind === "judge" && k < 0.7) {
       const s = k < 0.08 ? 0.7 + k / 0.08 * 0.4 : 1.1 - Math.min(0.1, (k - 0.08));
-      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(W / 2, H - 170); g.scale(s, s);
+      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(W / 2 + 80, LANE.y + LANE.h / 2 - 20); g.scale(s, s);
       g.font = FONT(76); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.grade, 0, 0);
       g.fillStyle = COLORS[f.grade]; g.fillText(f.grade, 0, 0);
@@ -706,38 +666,45 @@ function frame() {
     joints = demoJoints(t);
     if (!G.finished) updateJudging(joints, t);
   }
-  // 開始前：立ち位置の目安として「気をつけ」の人型を、壁の穴と同じ大きさ・位置に出す
+  // 次のポーズのお手本を、カメラの上に大きく重ねる（届く1.8秒前から）。開始前は立ち位置の目安として「気をつけ」を出す
   let pos = null;
   if (G.phase === "position") {
-    const P = pictoPoints(POSES.attention.angles), T = STAGE.T;
-    const sil = { head: T(P.head), hip: T(P.hip), LA: T(P.LA), RA: T(P.RA) };
+    ghostG.clearRect(0, 0, CAM.w, CAM.h);
+    const sil = drawPictogram(ghostG, POSES.attention.angles, GUIDE_BOX, "#ffffff", 0.2);
+    for (const k of ["head", "hip", "LA", "RA"]) sil[k] = { x: sil[k].x + CAM.x, y: sil[k].y + CAM.y };
     pos = positionCheck(joints, sil);
     const now = actx.currentTime;
     if (pos.ok) { if (G.okSince == null) G.okSince = now; } else G.okSince = null;
-    ghostG.clearRect(0, 0, W, H); drawPicto(ghostG, P, STAGE, pos.ok ? "#3ddc97" : "#ffffff", HOLE);
-    g.save(); g.globalAlpha = pos.ok ? 0.55 : 0.4; g.drawImage(ghost, 0, 0); g.restore();
+    if (pos.ok) { ghostG.clearRect(0, 0, CAM.w, CAM.h); drawPictogram(ghostG, POSES.attention.angles, GUIDE_BOX, "#3ddc97", 0.2); }
+    g.save(); g.globalAlpha = pos.ok ? 0.5 : 0.38; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
     if (G.okSince != null && now - G.okSince >= POS_HOLD) beginSong(G);
   } else {
-    drawRunway(t); drawWalls(t);
+    const guide = G.notes.find(n => !n.grade); // いま決めるべきノーツ
+    if (guide && guide.time - t < ACCEPT + 0.5) {
+      const a = Math.min(1, (ACCEPT + 0.5 - (guide.time - t)) / 0.4) * 0.3;
+      ghostG.clearRect(0, 0, CAM.w, CAM.h);
+      drawPictogram(ghostG, POSES[guide.pose].angles, GUIDE_BOX, "#ffd23f", 0.2);
+      g.save(); g.globalAlpha = a; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
+    }
   }
-  // 自分の棒人間（いま決めるポーズとの一致を色で表示）
+  // 自分の棒人間（いちばん近いノーツとの一致を色で表示）
   if (joints) {
     let focus = G.notes.find(n => !n.grade); if (focus && focus.time - t > APPROACH) focus = null;
     drawSkeleton(joints, focus ? matchPose(joints, POSES[focus.pose]).per : undefined);
   }
-  drawHud(t); drawNext(t); drawFx(t);
+  drawHud(t); drawLane(t); drawFx(t);
 
   // 開始前の案内とカウント
   if (G.phase === "position") {
     const hold = G.okSince == null ? 0 : Math.min(1, (actx.currentTime - G.okSince) / POS_HOLD);
-    centerText("白い人型に重なろう", 46, H - 200, "#eef2fb", pos.msg);
+    centerText("白い人型に重なろう", 46, CAM.y + 70, "#eef2fb", pos.msg);
     g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
     g.fillText("画面をタップすると、このまま始めます", W / 2, H - 40);
     if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    centerText(String(Math.ceil(-t)), 120, CAM.y + 140, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
-  } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + 140, "#eef2fb");
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + 140, "#ffd23f"); }
+    centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
+  } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + 260, "#eef2fb");
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + 260, "#ffd23f"); }
   // 進行バー
   g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
   g.fillStyle = "#ffd23f"; g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
