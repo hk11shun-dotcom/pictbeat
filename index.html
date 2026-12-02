@@ -90,7 +90,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <div class="panelover" id="titlePanel">
       <div class="logo">ピクト<span>ビート</span></div>
       <div class="songname" id="songName">1曲目</div>
-      <p class="howto">右から流れてくるピクトグラムが左の枠に重なる瞬間に、同じポーズをとろう。決まるたびにボスにダメージ！</p>
+      <p class="howto">右から流れてくるピクトグラムが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
   </div>
@@ -126,8 +126,9 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
   <details>
     <summary>あそびかた・しくみ</summary>
     <ul>
-      <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。スタートから約6秒の準備時間があります。</li>
-      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。枠に重なる前後の短い時間にポーズの一致度が OKライン を超えれば OK、さらに高ければ PERFECT、届かなければ BAD です。</li>
+      <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。白い人型に重なると曲が始まります。</li>
+      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。カードが見えてから枠に届くまでの間に、一致度が OKライン を超えれば OK、さらに高ければ PERFECT。届くまでに決まらなければ BAD です。ノーツは先頭から1つずつ判定します。</li>
+      <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
       <li>PERFECT と OK でボスにダメージ。連続で決めるとコンボボーナスでスコアが伸びます。</li>
       <li>映像はどこにも送信されず、ブラウザの中だけで処理しています。iPhoneがマナーモードだと音が出ないことがあります。</li>
@@ -153,11 +154,17 @@ const SONG = {
     { beat: 8,  pose: "banzai" },
     { beat: 12, pose: "tpose" },
     { beat: 16, pose: "attention" },
-    { beat: 20, pose: "rightUp" },
-    { beat: 24, pose: "leftUp" },
-    { beat: 28, pose: "tpose" },
-    { beat: 32, pose: "banzai" },
-    { beat: 36, pose: "rightUp" },
+    { beat: 18, pose: "rightUp" },
+    { beat: 20, pose: "attention" },
+    { beat: 22, pose: "leftUp" },
+    { beat: 24, pose: "tpose" },
+    { beat: 26, pose: "banzai" },
+    { beat: 28, pose: "rightUp" },
+    { beat: 30, pose: "leftUp" },
+    { beat: 32, pose: "rightUp" },
+    { beat: 34, pose: "leftUp" },
+    { beat: 36, pose: "tpose" },
+    { beat: 38, pose: "attention" },
     { beat: 40, pose: "banzai" },
   ],
 };
@@ -181,15 +188,18 @@ const PERFECT_WITHIN = 15, ZERO_BEYOND = 60, MIN_VISIBILITY = 0.5;
 const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 };
 
 // ---------- ゲームの数値 ----------
-const PREP_SEC = 6;          // スタートから曲が始まるまで（離れて立つ時間）
+const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まるまで
+const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
 const APPROACH = 2.0;        // ノーツが現れてから判定枠に届くまで（秒）
-const EARLY = 0.45, LATE = 0.25; // 判定窓：届く0.45秒前〜0.25秒後
-const BOSS_HP = 90, DMG = { PERFECT: 15, OK: 12 }, PTS = { PERFECT: 1000, OK: 600 };
+const GRACE = 0.15;          // 判定枠に届いてからこの秒数までに決まらなければ BAD
+const OK_WAIT = 0.3;         // OKラインを超えてから PERFECT を待つ時間
+const BOSS_HP = 100, DMG = { PERFECT: 9, OK: 7 }, PTS = { PERFECT: 1000, OK: 600 };
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
 const W = 720, H = 1280;
 const LANE = { y: 150, h: 300 }, JUDGE_X = 136, CARD = { w: 228, h: 276 };
 const CAM = { x: 0, y: 456, w: 720, h: 816 };
+const GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }; // お手本を描く範囲（カメラ枠内の座標）
 const ENEMY = { x: 80, y: 80, r: 50 };
 const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
 
@@ -336,34 +346,57 @@ function sfx(kind) {
 // ---------- ゲームの進行 ----------
 function newGame(m) {
   ensureAudio();
-  const bpm = SONG_BPM(), spb = 60 / bpm, offset = SONG_OFFSET();
+  const spb = 60 / SONG_BPM();
   const bus = actx.createGain(); bus.gain.value = 0.7;
   const comp = actx.createDynamicsCompressor(); bus.connect(comp).connect(actx.destination);
-  const now = actx.currentTime;
-  const t0 = now + PREP_SEC + 0.1; // 0拍目が鳴る時刻
-  if (songBuffer) {
-    const src = actx.createBufferSource(); src.buffer = songBuffer; src.connect(bus);
-    const startAt = t0 - offset;
-    if (startAt >= now) src.start(startAt); else src.start(now, now - startAt);
-  } else scheduleTempBgm(bus, t0, bpm, SONG.endBeat);
   mode = m;
   game = {
-    t0, spb, bus, comp,
+    t0: null, phase: m === "camera" ? "position" : "play", okSince: null, spb, bus, comp,
     notes: SONG.notes.map(n => ({ ...n, time: n.beat * spb, best: 0, grade: null, gradeT: 0 })),
     endTime: SONG.endBeat * spb,
     score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, OK: 0, BAD: 0 },
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
+  if (game.phase === "play") beginSong(game);
   $("titlePanel").hidden = true; $("resultPanel").hidden = true;
   $("controls").hidden = true;
   $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
   try { navigator.wakeLock?.request("screen").then(l => { wakeLock = l; }).catch(() => {}); } catch {}
   startLoop();
 }
-const songTime = () => actx.currentTime - game.t0;
+// 曲を鳴らし始める（0拍目は PREP_SEC 秒後）
+function beginSong(G) {
+  if (G.t0 != null) return;
+  const now = actx.currentTime, offset = SONG_OFFSET();
+  G.phase = "play"; G.t0 = now + PREP_SEC + 0.1;
+  if (songBuffer) {
+    const src = actx.createBufferSource(); src.buffer = songBuffer; src.connect(G.bus);
+    const startAt = G.t0 - offset;
+    if (startAt >= now) src.start(startAt); else src.start(now, now - startAt);
+  } else scheduleTempBgm(G.bus, G.t0, SONG_BPM(), SONG.endBeat);
+  tone(G.bus, now + 0.01, "sine", 880, 0.25, 0.12); tone(G.bus, now + 0.12, "sine", 1320, 0.25, 0.2);
+}
+// 立ち位置チェック：お手本（気をつけ）のシルエットと、自分の体の大きさ・位置を比べる
+function positionCheck(J, sil) {
+  if (!J || !J.nose) return { ok: false, msg: "カメラの前に立ってね" };
+  const ankles = [J.LA, J.RA].filter(Boolean);
+  if (ankles.length === 0) return { ok: false, msg: "もっと下がって、足首まで映してね" };
+  const ay = ankles.reduce((s, p) => s + p.y, 0) / ankles.length;
+  const silSpan = Math.max(sil.LA.y, sil.RA.y) - sil.head.y;
+  const ratio = (ay - J.nose.y) / silSpan;
+  const hips = [J.LH, J.RH].filter(Boolean);
+  const cx = hips.length ? hips.reduce((s, p) => s + p.x, 0) / hips.length : J.nose.x;
+  const dx = (cx - sil.hip.x) / CAM.w;
+  if (ratio > 1.15) return { ok: false, msg: "もう少し下がってね" };
+  if (ratio < 0.8) return { ok: false, msg: "もう少し近づいてね" };
+  if (dx > 0.1) return { ok: false, msg: "少し左へ（画面の左へ）" };
+  if (dx < -0.1) return { ok: false, msg: "少し右へ（画面の右へ）" };
+  return { ok: true, msg: "ぴったり！そのまま…" };
+}
+const songTime = () => game.t0 == null ? -PREP_SEC - 1 : actx.currentTime - game.t0;
 
 function judge(n, grade, t) {
-  n.grade = grade; n.gradeT = t;
+  n.grade = grade; n.gradeT = t; n.gradeX = JUDGE_X + Math.max(0, n.time - t) * (W - JUDGE_X) / APPROACH;
   const G = game; G.counts[grade]++;
   if (grade === "BAD") G.combo = 0;
   else {
@@ -384,15 +417,17 @@ function judge(n, grade, t) {
   G.fx.push({ kind: "judge", t, grade, score: Math.round(n.best) });
   sfx(grade);
 }
+// 「間に合わせる」判定：ノーツは前から1つずつ。カードが見えた時点から判定枠に届くまでの間にポーズが決まればOK
 function updateJudging(J, t) {
   for (const n of game.notes) {
     if (n.grade) continue;
-    if (J && t >= n.time - EARLY && t <= n.time + LATE) {
-      const m = matchPose(J, POSES[n.pose]);
-      n.best = Math.max(n.best, m.score);
-      if (t >= n.time - 0.08 && n.best >= perfectLine) judge(n, "PERFECT", t);
+    if (t > n.time + GRACE) { judge(n, n.best >= perfectLine ? "PERFECT" : n.best >= threshold ? "OK" : "BAD", t); continue; }
+    if (J && t >= n.time - APPROACH) {
+      n.best = Math.max(n.best, matchPose(J, POSES[n.pose]).score);
+      if (n.best >= perfectLine) judge(n, "PERFECT", t);
+      else if (n.best >= threshold) { if (n.okAt == null) n.okAt = t; if (t - n.okAt >= OK_WAIT) judge(n, "OK", t); }
     }
-    if (!n.grade && t > n.time + LATE) judge(n, n.best >= perfectLine ? "PERFECT" : n.best >= threshold ? "OK" : "BAD", t);
+    break;
   }
 }
 function finish() {
@@ -448,6 +483,7 @@ function drawPictogram(c, angles, box, color, thick = 0.14) {
   c.lineWidth = lw * 1.5; poly(neck, hip); c.lineWidth = lw;
   poly(sh, LE, LW); poly(sh, RE, RW); poly(lh, LK, LA); poly(rh, RK, RA);
   const h = T(head); c.beginPath(); c.arc(h.x, h.y, headR * s, 0, Math.PI * 2); c.fill();
+  return { head: h, headR: headR * s, hip: T(hip), LA: T(LA), RA: T(RA) };
 }
 function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
@@ -539,7 +575,7 @@ function drawLane(t) {
     if (n.grade) {
       const k = (t - n.gradeT) / 0.4; if (k > 1) continue;
       alpha = 1 - k; sc = 1 + k * 0.35; col = COLORS[n.grade];
-      x = JUDGE_X;
+      x = n.gradeX;
     } else if (dt < 0) x = JUDGE_X;
     const cy = LANE.y + LANE.h / 2;
     g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
@@ -612,7 +648,7 @@ function frame() {
       const res = landmarker.detectForVideo(video, performance.now());
       const lm = res.landmarks && res.landmarks[0];
       joints = lm ? toJoints(lm) : null;
-      if (!G.finished) updateJudging(joints, songTime());
+      if (!G.finished && G.t0 != null) updateJudging(joints, songTime());
     }
   } else if (mode === "demo") {
     const grd = g.createLinearGradient(0, CAM.y, 0, H); grd.addColorStop(0, "#141a33"); grd.addColorStop(1, "#232c55");
@@ -621,25 +657,43 @@ function frame() {
     joints = demoJoints(t);
     if (!G.finished) updateJudging(joints, t);
   }
-  // 次のポーズのお手本を、カメラの上に大きく薄く重ねる（届く1.6秒前から）
-  const guide = G.notes.find(n => !n.grade && n.time - t < 1.6);
-  if (guide) {
-    const a = Math.min(1, (1.6 - (guide.time - t)) / 0.5) * 0.42;
+  // 次のポーズのお手本を、カメラの上に大きく重ねる（届く1.8秒前から）。開始前は立ち位置の目安として「気をつけ」を出す
+  let pos = null;
+  if (G.phase === "position") {
     ghostG.clearRect(0, 0, CAM.w, CAM.h);
-    drawPictogram(ghostG, POSES[guide.pose].angles, { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }, "#ffd23f", 0.2);
-    g.save(); g.globalAlpha = a; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
+    const sil = drawPictogram(ghostG, POSES.attention.angles, GUIDE_BOX, "#ffffff", 0.2);
+    for (const k of ["head", "hip", "LA", "RA"]) sil[k] = { x: sil[k].x + CAM.x, y: sil[k].y + CAM.y };
+    pos = positionCheck(joints, sil);
+    const now = actx.currentTime;
+    if (pos.ok) { if (G.okSince == null) G.okSince = now; } else G.okSince = null;
+    if (pos.ok) { ghostG.clearRect(0, 0, CAM.w, CAM.h); drawPictogram(ghostG, POSES.attention.angles, GUIDE_BOX, "#3ddc97", 0.2); }
+    g.save(); g.globalAlpha = pos.ok ? 0.5 : 0.38; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
+    if (G.okSince != null && now - G.okSince >= POS_HOLD) beginSong(G);
+  } else {
+    const guide = G.notes.find(n => !n.grade); // いま決めるべきノーツ
+    if (guide && guide.time - t < APPROACH + 0.3) {
+      const a = Math.min(1, (APPROACH + 0.3 - (guide.time - t)) / 0.4) * 0.5;
+      ghostG.clearRect(0, 0, CAM.w, CAM.h);
+      drawPictogram(ghostG, POSES[guide.pose].angles, GUIDE_BOX, "#ffd23f", 0.2);
+      g.save(); g.globalAlpha = a; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
+    }
   }
   // 自分の棒人間（いちばん近いノーツとの一致を色で表示）
   if (joints) {
-    const focus = G.notes.find(n => !n.grade && n.time - t < 1.2);
+    let focus = G.notes.find(n => !n.grade); if (focus && focus.time - t > APPROACH) focus = null;
     drawSkeleton(joints, focus ? matchPose(joints, POSES[focus.pose]).per : undefined);
   }
   drawHud(t); drawLane(t); drawFx(t);
 
   // 開始前の案内とカウント
-  if (t < 0) {
-    const full = joints && LIMBS.every(L => joints[L.a] && joints[L.b]);
-    centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", mode === "demo" ? "まもなくスタート" : full ? "全身OK！そのまま待ってね" : "下がって全身を映してね");
+  if (G.phase === "position") {
+    const hold = G.okSince == null ? 0 : Math.min(1, (actx.currentTime - G.okSince) / POS_HOLD);
+    centerText("白い人型に重なろう", 46, CAM.y + 70, "#eef2fb", pos.msg);
+    g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
+    g.fillText("画面をタップすると、このまま始めます", W / 2, H - 40);
+    if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
+  } else if (t < 0) {
+    centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
   } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + 260, "#eef2fb");
   else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + 260, "#ffd23f"); }
   // 進行バー
@@ -708,6 +762,7 @@ $("btnCam").addEventListener("click", async () => {
   setStatus("カメラで遊んでいます");
   newGame("camera");
 });
+$("game").addEventListener("click", () => { if (game && game.phase === "position") beginSong(game); });
 $("btnDemo").addEventListener("click", () => { setStatus("デモ：自動プレイヤーが遊んでいます（1か所だけわざと外します）"); newGame("demo"); });
 $("videoInput").addEventListener("change", async (ev) => {
   const f = ev.target.files && ev.target.files[0]; if (!f) return;
