@@ -195,7 +195,11 @@ const ENEMY = { x: 98, y: 92, r: 60 };
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
 const video = document.createElement("video");
-video.playsInline = true; video.muted = true; video.setAttribute("playsinline", "");
+video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", ""); video.setAttribute("muted", "");
+// iPhone の Safari は画面に置いていない video だと映像が更新されないことがあるので、見えない形で置いておく
+Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
+document.body.appendChild(video);
+let modelReadyResolve; const modelReady = new Promise(r => { modelReadyResolve = r; });
 
 let landmarker = null, mode = null, mirror = true, lastVideoTime = -1;
 let threshold = 65, perfectLine = 80;
@@ -280,7 +284,6 @@ function ensureAudio() {
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.5, actx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
   if (actx.state !== "running") actx.resume();
   // iOS 向け：ユーザー操作の中で無音を1回鳴らして音声を有効にする
   const b = actx.createBufferSource(); b.buffer = actx.createBuffer(1, 1, 22050); b.connect(actx.destination); b.start();
@@ -650,22 +653,51 @@ function drawAttract() {
 }
 
 // ---------- 入力 ----------
+function cameraErrorText(e) {
+  const name = e && e.name ? e.name : "";
+  if (!window.isSecureContext) return "このページは https で開いたときだけカメラが使えます。https:// で始まるURLで開いてください。";
+  if (!navigator.mediaDevices?.getUserMedia) return "このブラウザではカメラが使えません。LINEやClaudeなどアプリの中で開いている場合は、右下や共有メニューから「Safariで開く」を選んでください。";
+  if (name === "NotAllowedError") return "カメラが許可されていません。Safariのアドレスバー左の「ぁあ」（またはページ設定）→「Webサイトの設定」→「カメラ」を「許可」にして再読み込みしてください。iPhoneの「設定」→「アプリ」→「Safari」→「カメラ」も確認してください。";
+  if (name === "NotReadableError" || name === "AbortError") return "カメラを開けませんでした。ほかのアプリがカメラを使っていないか確認して、ページを再読み込みしてください。";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "使えるカメラが見つかりませんでした。";
+  return "カメラを使えませんでした。";
+}
+async function openCamera() {
+  const tries = [
+    { video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+    { video: { facingMode: "user" }, audio: false },
+    { video: true, audio: false },
+  ];
+  let lastErr;
+  for (const c of tries) {
+    try { return await navigator.mediaDevices.getUserMedia(c); }
+    catch (e) { lastErr = e; if (e && e.name === "NotAllowedError") break; }
+  }
+  throw lastErr;
+}
 $("btnCam").addEventListener("click", async () => {
   ensureAudio();
-  if (!landmarker) { setStatus("姿勢推定モデルの読み込みが終わるまでお待ちください"); return; }
   try {
     if (!video.srcObject) {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
+      setStatus("カメラを起動しています…");
+      const stream = await openCamera();
       video.srcObject = stream; video.removeAttribute("src");
     }
     await video.play();
-    mirror = true; lastVideoTime = -1;
-    setStatus("カメラで遊んでいます");
-    newGame("camera");
   } catch (e) {
-    setStatus("カメラを使えませんでした。このページの表示場所ではカメラが許可されていない可能性があります。「デモを見る」か「動画で遊ぶ」で流れを試せます。", true);
+    console.error(e);
+    setStatus(cameraErrorText(e) + `（詳細: ${e && e.name ? e.name : "-"} ${e && e.message ? e.message : e}）「デモを見る」なら今すぐ流れを試せます。`, true);
+    return;
   }
+  if (!landmarker) {
+    setStatus("カメラOK。姿勢推定モデルを読み込み中です。終わったら自動でスタートします…");
+    const ok = await modelReady;
+    if (!ok) return;
+  }
+  mirror = true; lastVideoTime = -1;
+  setStatus("カメラで遊んでいます");
+  newGame("camera");
 });
 $("btnDemo").addEventListener("click", () => { setStatus("デモ：自動プレイヤーが遊んでいます（1か所だけわざと外します）"); newGame("demo"); });
 $("videoInput").addEventListener("change", async (ev) => {
@@ -706,9 +738,11 @@ try {
   const make = (delegate) => PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: modelBuffer, delegate }, runningMode: "VIDEO", numPoses: 1 });
   try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
   setStatus("準備OK：「カメラで遊ぶ」を押してスタート（カメラが使えない場所では「デモを見る」）");
+  modelReadyResolve(true);
 } catch (e) {
   console.error(e);
   setStatus("姿勢推定モデルを読み込めませんでした：" + (e && e.message ? e.message : e) + "（デモは遊べます）", true);
+  modelReadyResolve(false);
 }
 </script>
 
