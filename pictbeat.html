@@ -211,12 +211,12 @@ const SONGS = [
 // ---------- 限界チャレンジ ①限界！たのしくポーズ（ライフが尽きるまで続くエンドレス） ----------
 //  0〜20秒: ☆1（1曲目のポーズと判定・BPM120・2拍ごと）
 // 20〜40秒: ☆2（2曲目のポーズと判定・BPM132・4拍/2拍の交互）
-// 40秒〜  : 7秒ごとに BPM アップ（150までは+10、そのあと+6。シャトルラン方式、上限なし）。BPM150超で3連続、200超で4連続のノーツも出る
+// 40秒〜  : 5秒ごとに BPM アップ（150までは+10、そのあと+6。シャトルラン方式、上限なし）。BPM150超で3連続、200超で4連続のノーツも出る
 const ENDLESS = {
   id: "endless1", endless: true, title: "①限界！たのしくポーズ", sub: "ライフ3 ・ だんだん速くなる", level: 3, style: "pop",
   judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [],
 };
-const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 7, bpm1: 120, bpm2: 132, incFast: 10, inc: 6, maxBpm: Infinity, lives: 3,
+const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 5, bpm1: 120, bpm2: 132, incFast: 10, inc: 6, maxBpm: Infinity, lives: 3,
   run3Over: 150, run4Over: 200 };  // BPMがこれを超えると、2拍おきの連続ノーツが3個・4個つづくことがある
 const POOL1 = ["banzai", "tpose", "attention", "rightUp", "leftUp"];
 const POOL2 = ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"];
@@ -555,7 +555,7 @@ function endlessBpm(time) {
   const R = ENDLESS_RULE;
   if (time < R.phase2) return R.bpm1;
   if (time < R.phase3) return R.bpm2;
-  // 40秒から7秒ごとに1段階：BPM150を超えるまでは+10（142→152）、そのあとは+6（158→164…）
+  // 40秒から5秒ごとに1段階：BPM150を超えるまでは+10（142→152）、そのあとは+6（158→164…）
   const k = Math.floor((time - R.phase3) / R.step) + 1;
   let bpm = R.bpm2;
   for (let i = 0; i < k; i++) bpm += bpm <= 150 ? R.incFast : R.inc;
@@ -580,17 +580,21 @@ function extendEndless(G, t) {
       const easy = time < ENDLESS_RULE.phase2, pool = easy ? POOL1 : POOL2;
       let pose; do { pose = pool[Math.floor(Math.random() * pool.length)]; } while (pose === G.lastPose);
       G.lastPose = pose;
-      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : SONGS[1].judge });
-      // ☆2以降：2拍おきの連続（ふだん2個、BPM150超で2〜3個、200超で2〜4個）のあと4拍あける
+      // ☆2以降：2拍おきの連続のあと4拍あける。連続の数は ふだん2個、BPM150超は必ず3個、200超は4個と3個を交互
+      let run = 0, runIdx = 0;
       if (easy) G.nextNoteBeat = b + 2;
       else {
         if (G.runLeft <= 0) {
-          const bpm = 60 / spb, maxRun = bpm > ENDLESS_RULE.run4Over ? 4 : bpm > ENDLESS_RULE.run3Over ? 3 : 2;
-          G.runLeft = 2 + Math.floor(Math.random() * (maxRun - 1));
+          const bpm = 60 / spb;
+          G.runFlip = !G.runFlip;
+          G.runLen = bpm > ENDLESS_RULE.run4Over ? (G.runFlip ? 4 : 3) : bpm > ENDLESS_RULE.run3Over ? 3 : 2;
+          G.runLeft = G.runLen;
         }
+        run = G.runLen; runIdx = run - G.runLeft + 1;
         G.runLeft--;
         G.nextNoteBeat = b + (G.runLeft > 0 ? 2 : 4);
       }
+      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : SONGS[1].judge, run, runIdx });
     }
     G.nextBeatTime += spb;
   }
@@ -900,6 +904,12 @@ function drawLane(t) {
     g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
     roundRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 14); g.fillStyle = col; g.fill();
     drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 2, w: CARD.w - 8, h: CARD.h - 40 }, "#1a1400", 0.19);
+    // 3連続・4連続のカードには「3連 1/3」の札をつける
+    if (n.run >= 3 && !n.grade) {
+      roundRect(-CARD.w / 2 + 6, -CARD.h / 2 + 6, 104, 38, 10); g.fillStyle = n.run >= 4 ? "#ff4fa3" : "#7fe7ff"; g.fill();
+      g.fillStyle = "#0d1124"; g.font = FONT(22); g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${n.run}連 ${n.runIdx}/${n.run}`, -CARD.w / 2 + 58, -CARD.h / 2 + 26);
+    }
     g.fillStyle = "#1a1400"; g.font = FONT(24); g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 22);
     g.restore();
@@ -1139,7 +1149,7 @@ if (IS_ENDLESS) {
   $("pageTitle").innerHTML = "限界<span>チャレンジ！</span>";
   $("pageTag").textContent = "ライフが尽きるまで";
   $("pickLogo").innerHTML = "限界<span>チャレンジ！</span>";
-  $("howto").textContent = "ハート3個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは7秒ごとにだんだん速くなる（上限なし）！10コンボごとに1ポーズの基礎点が625点アップ！";
+  $("howto").textContent = "ハート3個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは5秒ごとにだんだん速くなる（上限なし）！10コンボごとに1ポーズの基礎点が625点アップ！";
   $("songInput").closest("details").hidden = true;
 }
 applyJudge(SONG); renderSongs(); drawAttract();
