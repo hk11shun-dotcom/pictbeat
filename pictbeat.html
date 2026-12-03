@@ -298,18 +298,20 @@ function setStatus(t, err = false) { $("status").textContent = t; $("status").cl
 function renderSongs() {
   const ul = $("songList"); ul.textContent = "";
   if (IS_ENDLESS) {
-    const add = (title, sub, enabled) => {
+    const add = (title, sub, enabled, href) => {
       const li = document.createElement("li"), b = document.createElement("button");
       b.type = "button"; b.className = "song"; b.disabled = !enabled; b.setAttribute("aria-pressed", String(enabled));
       const t = document.createElement("b"); t.textContent = title;
       const st = document.createElement("span"); st.className = "stars"; st.textContent = enabled ? "∞" : "";
       const sm = document.createElement("small"); sm.textContent = sub;
       b.append(t, st, sm); li.appendChild(b); ul.appendChild(li);
+      if (href) { b.setAttribute("aria-pressed", "false"); b.addEventListener("click", () => { location.href = href; }); }
     };
     const best = loadBest();
     add(ENDLESS.title, `${ENDLESS.sub} ・ ベスト ${best ? best.toLocaleString("ja-JP") : "まだなし"}`, true);
-    add("②（準備中）", "つぎの限界チャレンジをつくっています", false);
-    $("songName").textContent = "ライフが尽きるまでポーズを決めつづけよう";
+    let best2 = 0; try { best2 = Number(localStorage.getItem("pictgate.best.plank")) || 0; } catch {}
+    add("②限界！プランク", `くずれるまでキープ ・ ベスト ${best2 ? best2.toLocaleString("ja-JP") : "まだなし"}`, true, "plank.html");
+    $("songName").textContent = "①は下のボタンでスタート。②を押すとプランクへ";
     return;
   }
   for (const sg of SONGS) {

@@ -109,9 +109,9 @@ const SLOTS = [
     catch: "タイミングでポーズをきめる！",
     desc: "右から流れてくるポーズを、左の枠に届くまでにまねしよう。決まるたびにボスにダメージ。全2曲（約20秒・約40秒）。" },
   { title: "限界チャレンジ！", sub: "①限界！たのしくポーズ", href: "pictbeat.html#endless", pose: "star", art: "genkai", cls: "genkai",
-    bestKey: "pictgate.best.endless1",
+    bests: [["①ポーズ", "pictgate.best.endless1"], ["②プランク", "pictgate.best.plank"]],
     catch: "ライフが尽きるまでポーズ！",
-    desc: "①限界！たのしくポーズ：ハート3個がなくなるまで、ポーズを決めつづけてスコアを競う。20秒で☆2、40秒からは5秒ごとにだんだん速くなる（上限なし）。10コンボごとに基礎点アップ。（②は準備中）" },
+    desc: "①限界！たのしくポーズ：ハート3個がなくなるまでポーズを決めつづける。だんだん速くなる。②限界！プランク：スマホを床に置いてプランク。キープするほど点が入り、くずれたら終わり。" },
   null, null, null, null,
 ];
 function loadBest(key) { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } }
@@ -254,10 +254,14 @@ function renderInfo() {
   $("infoDesc").textContent = gm ? gm.desc : "ここに新しいゲームが入る予定です。";
   $("btnPlay").style.visibility = gm ? "visible" : "hidden";
   // ベストスコア（この端末に保存されている記録）
-  const bp = $("infoBest"); bp.hidden = !(gm && gm.bestKey);
-  if (gm && gm.bestKey) {
-    const best = loadBest(gm.bestKey); bp.textContent = "ベストスコア";
-    const b = document.createElement("b"); b.textContent = best ? best.toLocaleString("ja-JP") : "まだなし"; bp.appendChild(b);
+  const bp = $("infoBest"); bp.hidden = !(gm && gm.bests);
+  if (gm && gm.bests) {
+    bp.textContent = "";
+    for (const [label, key] of gm.bests) {
+      const best = loadBest(key), row = document.createElement("span"), v = document.createElement("b");
+      row.style.display = "block"; row.textContent = `ベスト ${label}`; v.textContent = best ? best.toLocaleString("ja-JP") : "まだなし";
+      row.appendChild(v); bp.appendChild(row);
+    }
   }
 }
 function animInfo(now) {
