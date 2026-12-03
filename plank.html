@@ -77,7 +77,7 @@ details ul { padding-left: 1.2em; margin: 6px 0; }
         <li><a class="song" href="pictbeat.html#endless"><b>①限界！たのしくポーズ</b><span class="stars">∞</span><small id="best1">ライフ3 ・ だんだん速くなる</small></a></li>
         <li><a class="song" href="plank.html" aria-current="true"><b>②限界！プランク</b><span class="stars">∞</span><small id="best2">くずれるまでキープ</small></a></li>
       </ul>
-      <p class="howto">スマホを顔の前の床に立てて置き、ひじをついたプランクの姿勢になると自動でスタート。キープしているあいだ得点が入りつづけます。おしりが上がったり、おなかが見えたら終わり！</p>
+      <p class="howto">スマホを顔の前の床に立てて置き、ひじをついたプランクの姿勢になると自動でスタート。キープしているあいだ得点が入りつづけます。おしりが上がったり、腕のU字の中に体が見えたら終わり！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
   </div>
@@ -103,7 +103,7 @@ details ul { padding-left: 1.2em; margin: 6px 0; }
       <li>スマホを縦にして、顔の正面・1mくらい先の床に立てかけます（インカメラ）。</li>
       <li>ひじと前腕を床につけたプランクの姿勢になり、顔・両肩・両ひじが画面に入ると「キープ」が始まります（1秒そのままでスタート）。</li>
       <li>キープしているあいだ得点が入りつづけます。1秒あたり100点から始まり、10秒ごとに50点ずつ増えます。</li>
-      <li>アウト：正面から見て、おしり（腰）が顔より大きく上に出る／顔の下からおなかや腰が見える／顔や肩が画面から外れる。ぶれで終わらないよう、くずれた状態が少し続いたらアウトです（画面下の赤いゲージ）。</li>
+      <li>アウト：正面から見て、おしり（腰）が顔より大きく上に出る／両腕と肩でできるU字の中（またはその下）に腰が見える／顔や肩が画面から外れる。ぶれで終わらないよう、くずれた状態が少し続いたらアウトです（画面下の赤いゲージ）。</li>
       <li>ベストスコアはこの端末に保存され、メニューに表示されます（カメラで遊んだときだけ記録）。</li>
       <li>映像はどこにも送信されず、ブラウザの中だけで処理しています。</li>
     </ul>
@@ -118,11 +118,11 @@ const START_HOLD = 1.0;          // プランクの形をこの秒数続けた�
 const RATE0 = 100, RATE_UP = 50, RATE_STEP = 10; // 1秒あたりの得点：100点から、10秒ごとに+50
 // くずれの許し（設定のスライダー）：アウトになるまでの秒数と、腰の位置の余裕
 const TOLS = [
-  { name: "きびしい", outSec: 0.4, up: 0.05, belly: 0.15, vis: 0.5 },
-  { name: "ややきびしい", outSec: 0.55, up: 0.15, belly: 0.25, vis: 0.55 },
-  { name: "ふつう", outSec: 0.7, up: 0.25, belly: 0.35, vis: 0.6 },
-  { name: "ややゆるい", outSec: 0.9, up: 0.4, belly: 0.5, vis: 0.65 },
-  { name: "ゆるい", outSec: 1.2, up: 0.55, belly: 0.65, vis: 0.7 },
+  { name: "きびしい", outSec: 0.4, up: 0.05, belly: 0.0, vis: 0.5 },
+  { name: "ややきびしい", outSec: 0.55, up: 0.15, belly: 0.05, vis: 0.55 },
+  { name: "ふつう", outSec: 0.7, up: 0.25, belly: 0.1, vis: 0.6 },
+  { name: "ややゆるい", outSec: 0.9, up: 0.4, belly: 0.2, vis: 0.65 },
+  { name: "ゆるい", outSec: 1.2, up: 0.55, belly: 0.3, vis: 0.7 },
 ];
 let TOL = TOLS[2];
 const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24 };
@@ -177,6 +177,24 @@ function toPts(lm, demo) {
   return { nose: P(MP.nose), ls: P(MP.ls), rs: P(MP.rs), le: P(MP.le), re: P(MP.re), lw: P(MP.lw), rw: P(MP.rw), lh: P(MP.lh), rh: P(MP.rh) };
 }
 const seen = (p, v = 0.5) => p && p.v >= v && p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20;
+// U字：左肩→左ひじ→左手首→右手首→右ひじ→右肩（手首が見えなければひじまで）
+function uShape(J) {
+  const pts = [J.ls];
+  if (seen(J.le, 0.4)) pts.push(J.le);
+  if (seen(J.lw, 0.4)) pts.push(J.lw);
+  if (seen(J.rw, 0.4)) pts.push(J.rw);
+  if (seen(J.re, 0.4)) pts.push(J.re);
+  pts.push(J.rs);
+  return pts;
+}
+function inPoly(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
 function plankCheck(J) {
   if (!J) return { state: "lost", msg: "カメラの前でプランクの姿勢になろう" };
   if (!seen(J.nose) || !seen(J.ls) || !seen(J.rs)) return { state: "lost", msg: "顔と両肩が映るようにしてね" };
@@ -195,7 +213,11 @@ function plankCheck(J) {
   };
   if (d.elbowDown < 0.15) return { state: "notPlank", msg: "ひじを床について、肩の真下に", d };
   if (hipY != null && d.hipUp > TOL.up) return { state: "hipUp", msg: "おしりが上がってる！", d };
-  if (hipY != null && hipVis >= TOL.vis && d.hipBelow > TOL.belly) return { state: "belly", msg: "おなかが見えてる！", d };
+  // 両腕（肩→ひじ→手首）と肩のラインでできるU字の中に、腰（体）がはっきり映ったらアウト。U字より下に見えてもアウト
+  const U = uShape(J);
+  const bodyIn = [J.lh, J.rh].some(h => h && h.v >= TOL.vis && h.y > shY + TOL.belly * sw && (inPoly(h, U) || h.y > elY));
+  d.inU = bodyIn;
+  if (bodyIn) return { state: "belly", msg: "U字の中に体が見えてる！", d };
   return { state: "ok", msg: "いい形！そのままキープ", d };
 }
 
@@ -255,7 +277,7 @@ function update(G, chk) {
 }
 function end(G, chk) {
   G.phase = "over"; G.endT = now(); G.time = G.endT - G.startT;
-  G.reason = chk.state === "hipUp" ? "おしりが上がった" : chk.state === "belly" ? "おなかが見えた" : chk.state === "notPlank" ? "ひじが床からはなれた" : "顔や肩が画面から外れた";
+  G.reason = chk.state === "hipUp" ? "おしりが上がった" : chk.state === "belly" ? "U字の中に体が見えた" : chk.state === "notPlank" ? "ひじが床からはなれた" : "顔や肩が画面から外れた";
   tone(220, 0.35, 0.25, "square"); tone(160, 0.5, 0.2, "square", 0.25);
   setTimeout(() => finish(G), 1500);
 }
@@ -306,6 +328,12 @@ function drawBody(J, state) {
   const col = state === "ok" ? "#3ddc97" : state === "hipUp" || state === "belly" ? "#ff5d6c" : "#ffd23f";
   g.lineCap = "round"; g.lineJoin = "round";
   const line = (a, b, w = 16) => { if (!seen(a, 0.3) || !seen(b, 0.3)) return; g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
+  // U字の内側をうっすら塗る（体が入ると赤）
+  if (seen(J.ls) && seen(J.rs)) {
+    const U = uShape(J);
+    g.beginPath(); U.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
+    g.fillStyle = state === "belly" ? "rgba(255,93,108,.35)" : "rgba(61,220,151,.12)"; g.fill();
+  }
   line(J.ls, J.rs); line(J.ls, J.le); line(J.le, J.lw); line(J.rs, J.re); line(J.re, J.rw);
   if (seen(J.nose, 0.3)) { g.fillStyle = col; g.beginPath(); g.arc(J.nose.x, J.nose.y, 26, 0, Math.PI * 2); g.fill(); }
   // 腰（見えてしまった・上がった）
@@ -387,8 +415,8 @@ function frame() {
   }
   if ($("debug").checked && chk.d) {
     const d = chk.d, f2 = (v) => v == null ? "-" : v.toFixed(2);
-    g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#7fe7ff";
-    g.fillText(`ひじ下${f2(d.elbowDown)} 腰上${f2(d.hipUp)}(>${TOL.up}) 腰下${f2(d.hipBelow)}(>${TOL.belly}) 腰見え${f2(d.hipVis)}(>=${TOL.vis})`, 16, H - 60);
+    g.font = `700 19px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#7fe7ff";
+    g.fillText(`ひじ下${f2(d.elbowDown)} 腰上${f2(d.hipUp)}(>${TOL.up}) 腰下${f2(d.hipBelow)}(>${TOL.belly}) U字${d.inU ? "IN" : "-"} 腰見え${f2(d.hipVis)}(>=${TOL.vis})`, 16, H - 60);
   }
 }
 function drawAttract() {
