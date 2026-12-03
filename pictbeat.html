@@ -211,12 +211,12 @@ const SONGS = [
 // ---------- 限界チャレンジ ①限界！たのしくポーズ（ライフが尽きるまで続くエンドレス） ----------
 //  0〜20秒: ☆1（1曲目のポーズと判定・BPM120・2拍ごと）
 // 20〜40秒: ☆2（2曲目のポーズと判定・BPM132・4拍/2拍の交互）
-// 40秒〜  : 10秒ごとに BPM を +6（シャトルラン方式、上限186）
+// 40秒〜  : 10秒ごとに BPM を +6（シャトルラン方式、上限200）
 const ENDLESS = {
   id: "endless1", endless: true, title: "①限界！たのしくポーズ", sub: "ライフ5 ・ だんだん速くなる", level: 3, style: "pop",
   judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [],
 };
-const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 10, bpm1: 120, bpm2: 132, inc: 6, maxBpm: 186, lives: 5 };
+const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 10, bpm1: 120, bpm2: 132, inc: 6, maxBpm: 200, lives: 5 };
 const POOL1 = ["banzai", "tpose", "attention", "rightUp", "leftUp"];
 const POOL2 = ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"];
 const IS_ENDLESS = /endless/.test(location.hash);
