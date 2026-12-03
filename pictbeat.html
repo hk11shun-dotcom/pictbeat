@@ -50,6 +50,7 @@ h1 span { color: var(--accent); }
 .songs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .song { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; text-align: left;
   background: var(--panel); color: var(--fg); border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; cursor: pointer; font: inherit; }
+.song:disabled { opacity: .5; cursor: not-allowed; }
 .song[aria-pressed="true"] { border-color: var(--accent); background: #26240f; }
 .song b { font-family: var(--font-display); font-weight: 400; font-size: 1.05rem; }
 .song small { grid-column: 1; color: var(--muted); font-size: .8rem; }
@@ -60,6 +61,7 @@ h1 span { color: var(--accent); }
 .result-title { font-family: var(--font-display); font-size: clamp(2.2rem, 12vw, 3.4rem); line-height: 1; }
 .result-title.win { color: var(--accent); } .result-title.lose { color: var(--muted); }
 .result-score { font-family: var(--font-display); font-size: 2.4rem; font-variant-numeric: tabular-nums; }
+.result-best { font-family: var(--font-display); font-size: 1.5rem; color: var(--accent); }
 .result-rank { font-family: var(--font-display); font-size: 1.2rem; color: var(--accent); }
 .result-rows { display: grid; grid-template-columns: auto auto; gap: 2px 18px; font-variant-numeric: tabular-nums; font-weight: 700; }
 .result-rows .p { color: #7fe7ff; } .result-rows .o { color: var(--ok); } .result-rows .b { color: var(--bad); }
@@ -92,17 +94,17 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
 <div class="wrap">
   <header>
     <a class="menulink" href="index.html#menu">← メニュー</a>
-    <h1>ピクト<span>ビート</span></h1>
-    <div class="tag">たのしくポーズ ・ 全2曲</div>
+    <h1 id="pageTitle">ピクト<span>ビート</span></h1>
+    <div class="tag" id="pageTag">たのしくポーズ ・ 全2曲</div>
   </header>
 
   <div class="stage" id="stage">
     <canvas id="game" width="720" height="1280" aria-label="ゲーム画面"></canvas>
     <div class="panelover" id="titlePanel">
-      <div class="logo small">曲を<span>えらぶ</span></div>
+      <div class="logo small" id="pickLogo">曲を<span>えらぶ</span></div>
       <ul class="songs" id="songList" aria-label="曲の一覧"></ul>
       <div class="songname" id="songName"></div>
-      <p class="howto">右から流れてくるポーズが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
+      <p class="howto" id="howto">右から流れてくるポーズが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
   </div>
@@ -206,7 +208,22 @@ const SONGS = [
     ],
   },
 ];
-let SONG = SONGS[0];
+// ---------- 限界チャレンジ ①限界！たのしくポーズ（ライフが尽きるまで続くエンドレス） ----------
+//  0〜20秒: ☆1（1曲目のポーズと判定・BPM120・2拍ごと）
+// 20〜40秒: ☆2（2曲目のポーズと判定・BPM132・4拍/2拍の交互）
+// 40秒〜  : 10秒ごとに BPM を +6（シャトルラン方式、上限186）
+const ENDLESS = {
+  id: "endless1", endless: true, title: "①限界！たのしくポーズ", sub: "ライフ5 ・ だんだん速くなる", level: 3, style: "pop",
+  judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [],
+};
+const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 10, bpm1: 120, bpm2: 132, inc: 6, maxBpm: 186, lives: 5 };
+const POOL1 = ["banzai", "tpose", "attention", "rightUp", "leftUp"];
+const POOL2 = ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"];
+const IS_ENDLESS = /endless/.test(location.hash);
+const BEST_KEY = "pictgate.best.endless1";
+function loadBest() { try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; } }
+function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+let SONG = IS_ENDLESS ? ENDLESS : SONGS[0];
 
 // ---------- ポーズ（角度は画面上の向き。0°=右、90°=上、-90°=下、180°=左。L/R は画面の左右） ----------
 const LEGS = { LTH: -97, LSH: -92, RTH: -83, RSH: -88 };
@@ -279,6 +296,21 @@ let wakeLock = null;
 function setStatus(t, err = false) { $("status").textContent = t; $("status").classList.toggle("err", err); }
 function renderSongs() {
   const ul = $("songList"); ul.textContent = "";
+  if (IS_ENDLESS) {
+    const add = (title, sub, enabled) => {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button"; b.className = "song"; b.disabled = !enabled; b.setAttribute("aria-pressed", String(enabled));
+      const t = document.createElement("b"); t.textContent = title;
+      const st = document.createElement("span"); st.className = "stars"; st.textContent = enabled ? "∞" : "";
+      const sm = document.createElement("small"); sm.textContent = sub;
+      b.append(t, st, sm); li.appendChild(b); ul.appendChild(li);
+    };
+    const best = loadBest();
+    add(ENDLESS.title, `${ENDLESS.sub} ・ ベスト ${best ? best.toLocaleString("ja-JP") : "まだなし"}`, true);
+    add("②（準備中）", "つぎの限界チャレンジをつくっています", false);
+    $("songName").textContent = "ライフが尽きるまでポーズを決めつづけよう";
+    return;
+  }
   for (const sg of SONGS) {
     const li = document.createElement("li"), b = document.createElement("button");
     b.type = "button"; b.className = "song"; b.setAttribute("aria-pressed", String(sg === SONG));
@@ -295,6 +327,13 @@ function applyJudge(sg) {
   const j = sg.judge;
   PERFECT_WITHIN = j.within; ZERO_BEYOND = j.zero; LIMB_MIN = j.limbMin; HOLD = j.hold; ACCEPT = j.accept;
   $("thr").value = j.okLine; $("thr").dispatchEvent(new Event("input"));
+}
+// エンドレスではノーツごとに判定の数値を切り替える（☆1は1曲目、☆2以降は2曲目の判定）
+let curJudge = null;
+function useJudge(j) {
+  if (curJudge === j) return; curJudge = j;
+  PERFECT_WITHIN = j.within; ZERO_BEYOND = j.zero; LIMB_MIN = j.limbMin; HOLD = j.hold; ACCEPT = j.accept;
+  threshold = j.okLine; perfectLine = Math.min(97, j.okLine + 10);
 }
 function selectSong(sg) {
   applyJudge(sg);
@@ -347,7 +386,10 @@ function demoJoints(t) {
   const notes = game.notes;
   let prev = POSES.attention.angles, next = null, nextT = 0;
   for (let i = 0; i < notes.length; i++) {
-    const n = notes[i], a = i === MISS_INDEX ? POSES.attention.angles : POSES[n.pose].angles;
+    // エンドレスのデモは12個に1回、40秒をこえたら8個に1回わざと外す（腕を逆向き・脚をずらす）
+    const n = notes[i], miss = SONG.endless ? (n.id % 12 === 11 || (n.time >= ENDLESS_RULE.phase3 && n.id % 8 === 7)) : n.id === MISS_INDEX;
+    const P = POSES[n.pose].angles;
+    const a = !miss ? P : SONG.endless ? { ...P, LUA: P.LUA + 180, LFA: P.LFA + 180, RUA: P.RUA + 180, RFA: P.RFA + 180, LTH: P.LTH - 45, RTH: P.RTH + 45 } : POSES.attention.angles;
     if (n.time - 0.25 <= t) prev = a; else { next = a; nextT = n.time; break; }
   }
   let k = 0;
@@ -401,16 +443,19 @@ function tone(out, t, type, freq, peak, dur, lp) {
   if (lp) { const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = lp; node = v.connect(f); }
   node.connect(out); o.start(t); o.stop(t + dur + 0.02);
 }
-function scheduleTempBgm(out, t0, bpm, beats) {
-  const spb = 60 / bpm;
-  const roots = [110, 87.31, 130.81, 98];                 // A F C G
-  const chords = [[220, 261.63, 329.63], [174.61, 220, 261.63], [261.63, 329.63, 392], [196, 246.94, 293.66]];
-  for (let b = 0; b < beats; b++) {
-    const t = t0 + b * spb, bar = Math.floor(b / 4), inBar = b % 4;
+const POP_ROOTS = [110, 87.31, 130.81, 98];                 // A F C G
+const POP_CHORDS = [[220, 261.63, 329.63], [174.61, 220, 261.63], [261.63, 329.63, 392], [196, 246.94, 293.66]];
+function scheduleTempBgm(out, t0, bpm, beats) { const spb = 60 / bpm; for (let b = 0; b < beats; b++) popBeat(out, t0 + b * spb, b, spb); }
+function scheduleDrillBgm(out, t0, bpm, beats) { const spb = 60 / bpm; for (let b = 0; b < beats; b++) drillBeat(out, t0 + b * spb, b, spb); }
+// 1拍ぶんの音（1曲目：ポップ）
+function popBeat(out, t, b, spb) {
+  const roots = POP_ROOTS, chords = POP_CHORDS;
+  {
+    const bar = Math.floor(b / 4), inBar = b % 4;
     kick(out, t);
     noise(out, t + spb / 2, "highpass", 7000, 0.22, 0.05);
     if (b >= 4 && b < 8) tone(out, t, "square", inBar === 0 ? 1320 : 990, 0.12, 0.08); // カウント
-    if (b < 8) continue;
+    if (b < 8) return;
     if (inBar % 2 === 1) noise(out, t, "bandpass", 1600, 0.45, 0.14);
     noise(out, t + spb * 0.25, "highpass", 9000, 0.08, 0.03);
     const r = roots[bar % 4];
@@ -419,19 +464,18 @@ function scheduleTempBgm(out, t0, bpm, beats) {
     if (inBar === 0) for (const f of chords[bar % 4]) tone(out, t, "triangle", f, 0.06, spb * 1.6);
   }
 }
-// 2曲目用：運動を思わせる、行進っぽいスネアと4つ打ちの速いビート
-function scheduleDrillBgm(out, t0, bpm, beats) {
-  const spb = 60 / bpm;
+// 2曲目用：運動を思わせる、行進っぽいスネアと4つ打ちの速いビート（1拍ぶん）
+function drillBeat(out, t, b, spb) {
   const roots = [82.41, 82.41, 98, 110, 82.41, 82.41, 123.47, 110]; // E E G A E E B A
-  for (let b = 0; b < beats; b++) {
-    const t = t0 + b * spb, bar = Math.floor(b / 4), inBar = b % 4;
+  {
+    const bar = Math.floor(b / 4), inBar = b % 4;
     kick(out, t);
     if (b >= 4 && b < 8) tone(out, t, "square", inBar === 0 ? 1320 : 990, 0.12, 0.08); // カウント
-    if (b < 4) { noise(out, t + spb / 2, "highpass", 7000, 0.2, 0.05); continue; }
+    if (b < 4) { noise(out, t + spb / 2, "highpass", 7000, 0.2, 0.05); return; }
     // 行進スネア：2・4拍に強く、16分で細かく
     if (inBar % 2 === 1) noise(out, t, "bandpass", 1900, 0.55, 0.13);
     for (const q of [0.25, 0.5, 0.75]) noise(out, t + spb * q, "bandpass", 2600, q === 0.5 ? 0.16 : 0.08, 0.05);
-    if (b < 8) continue;
+    if (b < 8) return;
     // 8小節ごとの終わりにスネアのロール
     if (bar % 8 === 7 && inBar >= 2) for (let k = 0; k < 8; k++) noise(out, t + spb * k / 8, "bandpass", 2200, 0.18 + k * 0.03, 0.05);
     // ベース：8分で刻む
@@ -453,17 +497,21 @@ function sfx(kind) {
 // ---------- ゲームの進行 ----------
 function newGame(m) {
   ensureAudio();
-  const spb = 60 / SONG_BPM();
+  const spb = SONG.endless ? 60 / ENDLESS_RULE.bpm1 : 60 / SONG_BPM();
   const bus = actx.createGain(); bus.gain.value = 0.7;
   const comp = actx.createDynamicsCompressor(); bus.connect(comp).connect(actx.destination);
   mode = m;
   game = {
     t0: null, phase: m === "camera" ? "position" : "play", okSince: null, spb, bus, comp,
-    notes: SONG.notes.map(n => ({ ...n, time: n.beat * spb, best: 0, grade: null, gradeT: 0 })),
-    endTime: SONG.endBeat * spb,
+    notes: SONG.notes.map((n, i) => ({ ...n, id: i, time: n.beat * spb, best: 0, grade: null, gradeT: 0 })),
+    beats: SONG.endless ? [] : Array.from({ length: SONG.endBeat + 8 }, (_, b) => ({ b, time: b * spb, spb })),
+    endTime: SONG.endless ? Infinity : SONG.endBeat * spb,
+    // エンドレス用
+    lives: ENDLESS_RULE.lives, lifeLostT: -9, overT: null, nextBeatTime: 0, curSpb: spb, nextNoteBeat: 8, gapFlip: false, lastPose: null, noteCount: 0, maxBpm: ENDLESS_RULE.bpm1, newBest: false,
     score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, OK: 0, BAD: 0 },
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
+  curJudge = null; if (SONG.endless) useJudge(SONGS[0].judge);
   if (game.phase === "play") beginSong(game);
   $("titlePanel").hidden = true; $("resultPanel").hidden = true;
   $("controls").hidden = true;
@@ -480,7 +528,8 @@ function beginSong(G) {
     const src = actx.createBufferSource(); src.buffer = songBuffer; src.connect(G.bus);
     const startAt = G.t0 - offset;
     if (startAt >= now) src.start(startAt); else src.start(now, now - startAt);
-  } else (SONG.style === "drill" ? scheduleDrillBgm : scheduleTempBgm)(G.bus, G.t0, SONG_BPM(), SONG.endBeat);
+  } else if (SONG.endless) { /* エンドレスは frame() の extendEndless() で少し先まで順に鳴らす */ }
+  else (SONG.style === "drill" ? scheduleDrillBgm : scheduleTempBgm)(G.bus, G.t0, SONG_BPM(), SONG.endBeat);
   tone(G.bus, now + 0.01, "sine", 880, 0.25, 0.12); tone(G.bus, now + 0.12, "sine", 1320, 0.25, 0.2);
 }
 // 立ち位置チェック：お手本（気をつけ）のシルエットと、自分の体の大きさ・位置を比べる
@@ -500,13 +549,60 @@ function positionCheck(J, sil) {
   if (dx < -0.1) return { ok: false, msg: "少し右へ（画面の右へ）" };
   return { ok: true, msg: "ぴったり！そのまま…" };
 }
+// エンドレス：3秒先までの拍・BGM・ノーツを順に作る。BPMは小節の頭でだけ変える
+function endlessBpm(time) {
+  const R = ENDLESS_RULE;
+  if (time < R.phase2) return R.bpm1;
+  if (time < R.phase3) return R.bpm2;
+  return Math.min(R.maxBpm, R.bpm2 + R.inc * (Math.floor((time - R.phase3) / R.step) + 1));
+}
+const endlessStars = (time) => time < ENDLESS_RULE.phase2 ? 1 : time < ENDLESS_RULE.phase3 ? 2 : 3;
+function extendEndless(G, t) {
+  while (G.overT == null && G.nextBeatTime < t + 3) {
+    const b = G.beats.length, time = G.nextBeatTime;
+    if (b % 4 === 0) {
+      const bpm = endlessBpm(time), spb = 60 / bpm;
+      if (b > 0 && Math.abs(spb - G.curSpb) > 1e-6) {
+        const first2 = G.maxBpm === ENDLESS_RULE.bpm1;
+        G.fx.push({ kind: "level", t: time, text: first2 ? "☆2 スタート！" : "スピードアップ！", sub: `BPM ${bpm}` });
+      }
+      G.curSpb = spb; G.maxBpm = Math.max(G.maxBpm, bpm);
+    }
+    const spb = G.curSpb;
+    G.beats.push({ b, time, spb, bpm: Math.round(60 / spb) });
+    if (G.t0 + time >= actx.currentTime - 0.02) (time < ENDLESS_RULE.phase2 ? popBeat : drillBeat)(G.bus, G.t0 + time, b, spb);
+    if (b >= G.nextNoteBeat) {
+      const easy = time < ENDLESS_RULE.phase2, pool = easy ? POOL1 : POOL2;
+      let pose; do { pose = pool[Math.floor(Math.random() * pool.length)]; } while (pose === G.lastPose);
+      G.lastPose = pose;
+      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : SONGS[1].judge });
+      G.gapFlip = !G.gapFlip;
+      G.nextNoteBeat = b + (easy ? 2 : G.gapFlip ? 4 : 2);
+    }
+    G.nextBeatTime += spb;
+  }
+  // 終わったノーツ・過ぎた拍は片づける
+  if (G.notes.length > 30) G.notes = G.notes.filter(n => !n.grade || t - n.gradeT < 1);
+}
+const comboMult = (combo) => Math.pow(1.2, Math.floor(combo / 10));
+const multText = (m) => "×" + m.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 const songTime = () => game.t0 == null ? -PREP_SEC - 1 : actx.currentTime - game.t0;
 
 function judge(n, grade, t) {
   n.grade = grade; n.gradeT = t; n.gradeX = JUDGE_X + Math.max(0, n.time - t) * (W - JUDGE_X) / APPROACH;
   const G = game; G.counts[grade]++;
-  if (grade === "BAD") G.combo = 0;
-  else {
+  if (grade === "BAD") {
+    G.combo = 0;
+    if (SONG.endless && G.lives > 0) {
+      G.lives--; G.lifeLostT = t;
+      if (G.lives === 0) G.overT = t;
+    }
+  } else if (SONG.endless) {
+    // 10コンボごとに得点の倍率が ×1.2 ずつ上がる（10で×1.2、20で×1.44 …）
+    G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+    G.score += Math.round(PTS[grade] * comboMult(G.combo));
+    if (G.combo % 10 === 0) G.fx.push({ kind: "level", t, text: `${G.combo} COMBO！`, sub: `得点 ${multText(comboMult(G.combo))}` });
+  } else {
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
     G.score += Math.round(PTS[grade] * (1 + Math.min(G.combo - 1, 10) * 0.05));
     G.fx.push({ kind: "beam", t, grade });
@@ -529,6 +625,7 @@ function judge(n, grade, t) {
 function updateJudging(J, t) {
   for (const n of game.notes) {
     if (n.grade) continue;
+    if (n.judge) useJudge(n.judge);
     if (t > n.time + GRACE) { judge(n, "BAD", t); continue; }
     if (t >= n.time - ACCEPT) {
       const m = J ? matchPose(J, POSES[n.pose]) : null, P = POSES[n.pose], sc = m && m.minLimb >= (P.ease ? 0 : LIMB_MIN) ? m.score : 0, okL = threshold - (P.okBonus || 0);
@@ -547,6 +644,7 @@ function finish() {
   G.bus.gain.setValueAtTime(G.bus.gain.value, fadeAt); G.bus.gain.linearRampToValueAtTime(0.0001, fadeAt + 1.2);
   setTimeout(() => { try { G.comp.disconnect(); } catch {} }, 1400);
   try { wakeLock?.release(); } catch {}
+  if (SONG.endless) { finishEndless(G); return; }
   const total = G.notes.length, maxScore = G.notes.reduce((s, _, i) => s + Math.round(PTS.PERFECT * (1 + Math.min(i, 10) * 0.05)), 0);
   const ratio = G.score / maxScore;
   const rank = ratio >= 0.9 ? "S" : ratio >= 0.75 ? "A" : ratio >= 0.55 ? "B" : "C";
@@ -572,6 +670,35 @@ function finish() {
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, pick, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; } }, 1300);
+}
+
+function finishEndless(G) {
+  const prev = loadBest(), record = mode === "camera";
+  if (record && G.score > prev) { saveBest(G.score); G.newBest = true; }
+  const p = $("resultPanel"); p.textContent = "";
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const sec = Math.max(0, Math.floor(G.overT ?? 0)), time = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  const ttl = el("div", "result-title " + (G.newBest ? "win" : "lose"), "ゲームオーバー"); ttl.style.fontSize = "clamp(1.7rem, 9vw, 2.6rem)";
+  p.append(ttl);
+  p.append(el("div", "songname", mode === "demo" ? "デモプレイの結果（記録されません）" : ENDLESS.title));
+  p.append(el("div", "result-score", G.score.toLocaleString("ja-JP")));
+  if (G.newBest) p.append(el("div", "result-best", "ベスト更新！"));
+  else p.append(el("div", "result-rank", `ベスト ${(record ? Math.max(prev, G.score) : prev).toLocaleString("ja-JP")}`));
+  const rows = el("div", "result-rows");
+  rows.append(el("span", null, "がんばった時間"), el("span", null, time));
+  rows.append(el("span", null, "最高BPM"), el("span", null, String(G.maxBpm)));
+  rows.append(el("span", "p", "PERFECT"), el("span", "p", String(G.counts.PERFECT)));
+  rows.append(el("span", "o", "OK"), el("span", "o", String(G.counts.OK)));
+  rows.append(el("span", "b", "BAD"), el("span", "b", String(G.counts.BAD)));
+  rows.append(el("span", null, "最大コンボ"), el("span", null, String(G.maxCombo)));
+  p.append(rows);
+  const again = el("button", "primary", "もう一回"); again.type = "button";
+  again.addEventListener("click", () => newGame(mode));
+  const back = el("button", null, "メニューへ"); back.type = "button";
+  back.addEventListener("click", () => { location.href = "index.html#menu"; });
+  const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
+  p.append(btns);
+  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; renderSongs(); } }, 1300);
 }
 
 // ---------- 描画 ----------
@@ -658,8 +785,55 @@ function drawEnemy(t) {
   g.restore();
 }
 
+function drawHeart(x, y, s, filled, color) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.beginPath(); g.moveTo(0, 0.35);
+  g.bezierCurveTo(-0.1, 0.25, -0.5, 0.05, -0.5, -0.2); g.bezierCurveTo(-0.5, -0.45, -0.2, -0.55, 0, -0.3);
+  g.bezierCurveTo(0.2, -0.55, 0.5, -0.45, 0.5, -0.2); g.bezierCurveTo(0.5, 0.05, 0.1, 0.25, 0, 0.35); g.closePath();
+  if (filled) { g.fillStyle = color; g.fill(); } else { g.lineWidth = 0.07; g.strokeStyle = "#4a5583"; g.stroke(); }
+  g.restore();
+}
+function drawEndlessHud(t) {
+  const G = game;
+  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
+  // ライフ（ハート5個）。減った直後のハートは揺れて消える。残り1個はドキドキ
+  const since = t - G.lifeLostT, danger = G.lives === 1 && G.overT == null;
+  for (let i = 0; i < ENDLESS_RULE.lives; i++) {
+    const x = 50 + i * 62, y = 54, alive = i < G.lives;
+    let s = 56;
+    if (!alive) drawHeart(x, y, s, false);
+    if (i === G.lives && since >= 0 && since < 0.5) {
+      const k = since / 0.5;
+      drawHeart(x + Math.sin(since * 70) * 8 * (1 - k), y, s * (1 + 0.35 * k), true, `rgba(255,93,108,${1 - k})`);
+      continue;
+    }
+    if (!alive) continue;
+    if (danger) s *= 1 + 0.1 * Math.max(0, Math.sin(performance.now() / 1000 * Math.PI * 2 / 0.6));
+    drawHeart(x, y, s, true, "#ff5d6c");
+  }
+  // 経過時間・難易度・BPM
+  let cur = null; for (const bt of G.beats) { if (bt.time <= Math.max(0, t)) cur = bt; else break; }
+  const bpm = cur ? cur.bpm : ENDLESS_RULE.bpm1, st = endlessStars(Math.max(0, G.overT ?? t));
+  const sec = Math.max(0, Math.floor(G.overT ?? t));
+  g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.textAlign = "right"; g.textBaseline = "alphabetic";
+  g.fillText(`${st >= 3 ? "限界" : "☆" + st}  BPM ${bpm}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`, 700, 44);
+  // スコア
+  g.fillStyle = "#eef2fb"; g.font = FONT(52); g.textAlign = "right";
+  g.fillText(G.score.toLocaleString("ja-JP"), 700, 112);
+  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 138);
+  // コンボと倍率
+  g.textAlign = "left";
+  if (G.combo >= 2) {
+    g.fillStyle = "#ffd23f"; g.font = FONT(36); g.fillText(`${G.combo}`, 24, 128);
+    const w = g.measureText(`${G.combo}`).width;
+    g.font = FONT(18); g.fillText("COMBO", 32 + w, 128);
+    const m = comboMult(G.combo);
+    if (m > 1) { g.fillStyle = "#7fe7ff"; g.font = FONT(28); g.fillText(multText(m), 112 + w, 128); }
+  }
+}
 function drawHud(t) {
   const G = game;
+  if (SONG.endless) { drawEndlessHud(t); return; }
   g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
   drawEnemy(t);
   // HP バー
@@ -682,14 +856,17 @@ function drawLane(t) {
   g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, LANE.y, W, LANE.h);
   // 拍の目盛り（拍ごとに流れる線）
   const speed = (W - JUDGE_X) / APPROACH;
-  const firstBeat = Math.floor(t / G.spb) - 1;
-  for (let b = firstBeat; b < firstBeat + Math.ceil(APPROACH / G.spb) + 6; b++) {
-    const x = JUDGE_X + (b * G.spb - t) * speed; if (x < JUDGE_X || x > W) continue;
-    g.fillStyle = b % 4 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)";
+  let lastBeat = null;
+  for (let i = Math.max(0, G.beats.length - 64); i < G.beats.length; i++) {
+    const bt = G.beats[i];
+    if (bt.time <= t) lastBeat = bt;
+    const x = JUDGE_X + (bt.time - t) * speed; if (x < JUDGE_X || x > W) continue;
+    g.fillStyle = bt.b % 4 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)";
     g.fillRect(x - 1.5, LANE.y + 10, 3, LANE.h - 20);
   }
+  if (!SONG.endless) { const b = Math.floor(t / G.spb); lastBeat = t >= 0 ? { time: b * G.spb, spb: G.spb } : null; }
   // 判定枠（拍に合わせて脈打つ）
-  const ph = t >= 0 ? (t / G.spb) % 1 : 1, pulse = 1 + 0.05 * Math.max(0, 1 - ph * 4);
+  const ph = lastBeat ? (t - lastBeat.time) / lastBeat.spb : 1, pulse = 1 + 0.05 * Math.max(0, 1 - ph * 4);
   const fw = (CARD.w + 20) * pulse, fh = (CARD.h + 18) * pulse;
   roundRect(JUDGE_X - fw / 2, LANE.y + LANE.h / 2 - fh / 2, fw, fh, 18);
   const act = G.notes.find(n => !n.grade), open = act && t >= act.time - ACCEPT;
@@ -716,7 +893,7 @@ function drawLane(t) {
 
 function drawFx(t) {
   const G = game;
-  G.fx = G.fx.filter(f => t - f.t < 1.0);
+  G.fx = G.fx.filter(f => t - f.t < 1.6);
   for (const f of G.fx) {
     const k = (t - f.t);
     if (f.kind === "beam" && k < 0.25) {
@@ -730,6 +907,15 @@ function drawFx(t) {
       g.globalAlpha = 1 - k / 0.8; g.fillStyle = "#ffffff"; g.font = FONT(34); g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(`-${f.value}`, ENEMY.x + 40, ENEMY.y - 30 - k * 50); g.globalAlpha = 1;
     }
+    if (f.kind === "level" && k >= 0 && k < 1.5 && G.overT == null) {
+      g.save(); g.globalAlpha = k < 1.1 ? 1 : 1 - (k - 1.1) / 0.4;
+      const s = k < 0.12 ? 0.6 + k / 0.12 * 0.4 : 1;
+      g.translate(W / 2, CAM.y + 120); g.scale(s, s);
+      g.font = FONT(58); g.textAlign = "center"; g.textBaseline = "middle";
+      g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = "#ffd23f"; g.fillText(f.text, 0, 0);
+      g.font = FONT(32); g.lineWidth = 7; g.strokeText(f.sub, 0, 56); g.fillStyle = "#7fe7ff"; g.fillText(f.sub, 0, 56);
+      g.restore();
+    }
     if (f.kind === "judge" && k < 0.7) {
       const s = k < 0.08 ? 0.7 + k / 0.08 * 0.4 : 1.1 - Math.min(0.1, (k - 0.08));
       g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(W / 2 + 80, LANE.y + LANE.h / 2 - 20); g.scale(s, s);
@@ -739,6 +925,14 @@ function drawFx(t) {
       g.font = FONT(26); g.lineWidth = 6; g.strokeText(`一致度 ${f.score}%`, 0, 64); g.fillStyle = "#eef2fb"; g.fillText(`一致度 ${f.score}%`, 0, 64);
       g.restore();
     }
+  }
+  if (G.overT != null) {
+    const k = t - G.overT;
+    g.save(); g.globalAlpha = Math.max(0, Math.min(1, k / 0.3));
+    g.fillStyle = "rgba(13,17,36,.55)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
+    g.font = FONT(80); g.textAlign = "center"; g.textBaseline = "middle";
+    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, CAM.y + 300);
+    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, CAM.y + 300); g.restore();
   }
   if (G.defeatT != null && t - G.defeatT < 1.6) {
     const k = t - G.defeatT;
@@ -760,6 +954,7 @@ function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
   requestAnimationFrame(frame);
   const G = game, t = songTime();
+  if (SONG.endless && G.t0 != null && !G.finished) extendEndless(G, t);
 
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
   // カメラ / デモ背景
@@ -775,14 +970,14 @@ function frame() {
       const res = landmarker.detectForVideo(video, performance.now());
       const lm = res.landmarks && res.landmarks[0];
       joints = lm ? toJoints(lm) : null;
-      if (!G.finished && G.t0 != null) updateJudging(joints, songTime());
+      if (!G.finished && G.t0 != null && G.overT == null) updateJudging(joints, songTime());
     }
   } else if (mode === "demo") {
     const grd = g.createLinearGradient(0, CAM.y, 0, H); grd.addColorStop(0, "#141a33"); grd.addColorStop(1, "#232c55");
     g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
     g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", 20, CAM.y + 16);
     joints = demoJoints(t);
-    if (!G.finished) updateJudging(joints, t);
+    if (!G.finished && G.overT == null) updateJudging(joints, t);
   }
   // 次のポーズのお手本を、カメラの上に大きく重ねる（届く1.8秒前から）。開始前は立ち位置の目安として「気をつけ」を出す
   let pos = null;
@@ -824,10 +1019,12 @@ function frame() {
   } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + 260, "#eef2fb");
   else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + 260, "#ffd23f"); }
   // 進行バー
-  g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
-  g.fillStyle = "#ffd23f"; g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
+  if (Number.isFinite(G.endTime)) {
+    g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
+    g.fillStyle = "#ffd23f"; g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
+  }
 
-  if (!G.finished && t > G.endTime) finish();
+  if (!G.finished && (t > G.endTime || (G.overT != null && t > G.overT + 1.6))) finish();
 }
 function startLoop() { if (!rafOn) { rafOn = true; requestAnimationFrame(frame); } }
 
@@ -890,7 +1087,7 @@ $("btnCam").addEventListener("click", async () => {
   newGame("camera");
 });
 $("game").addEventListener("click", () => { if (game && game.phase === "position") beginSong(game); });
-$("btnDemo").addEventListener("click", () => { setStatus("デモ：自動プレイヤーが遊んでいます（1か所だけわざと外します）"); newGame("demo"); });
+$("btnDemo").addEventListener("click", () => { setStatus(IS_ENDLESS ? "デモ：自動プレイヤーが遊んでいます（ときどきわざと外して、ライフが尽きたら終わり）" : "デモ：自動プレイヤーが遊んでいます（1か所だけわざと外します）"); newGame("demo"); });
 $("videoInput").addEventListener("change", async (ev) => {
   const f = ev.target.files && ev.target.files[0]; if (!f) return;
   ensureAudio();
@@ -918,6 +1115,14 @@ $("btnResetSong").addEventListener("click", () => { songBuffer = null; $("bpm").
 
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
+if (IS_ENDLESS) {
+  document.title = "限界チャレンジ！";
+  $("pageTitle").innerHTML = "限界<span>チャレンジ！</span>";
+  $("pageTag").textContent = "ライフが尽きるまで";
+  $("pickLogo").innerHTML = "限界<span>チャレンジ！</span>";
+  $("howto").textContent = "ハート5個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは10秒ごとにだんだん速くなる！10コンボごとに得点が×1.2。";
+  $("songInput").closest("details").hidden = true;
+}
 applyJudge(SONG); renderSongs(); drawAttract();
 try {
   const base = new URL("./lib/", location.href).href;

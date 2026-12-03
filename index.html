@@ -57,6 +57,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .info h3 { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; margin: 0; text-wrap: balance; }
 .catch { font-family: var(--font-display); color: var(--accent); font-size: 1.05rem; margin: 0; }
 .info p.desc { margin: 0; color: var(--muted); font-size: .9rem; }
+.info p.best { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.info p.best b { font-family: var(--font-display); font-weight: 400; color: var(--accent); font-size: 1.15rem; margin-left: 6px; }
+.slot.ready.genkai { background: var(--pink); border-color: var(--pink); }
 .play { align-self: stretch; font-family: var(--font-display); font-size: 1.2rem; letter-spacing: .1em; background: var(--accent); color: var(--ink); border: 0; border-radius: 12px; padding: 10px; box-shadow: 0 4px 0 #b8921a; }
 .play:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8921a; }
 .slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -89,6 +92,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
     <h3 id="infoTitle"></h3>
     <p class="catch" id="infoCatch"></p>
     <p class="desc" id="infoDesc"></p>
+    <p class="best" id="infoBest" hidden></p>
     <button class="play" id="btnPlay" type="button">スタート</button>
   </div>
   <ul class="slots" id="slots"></ul>
@@ -104,8 +108,13 @@ const SLOTS = [
   { title: "たのしくポーズ", sub: "ピクトビート", href: "pictbeat.html", pose: "banzai", art: "pictbeat",
     catch: "タイミングでポーズをきめる！",
     desc: "右から流れてくるポーズを、左の枠に届くまでにまねしよう。決まるたびにボスにダメージ。全2曲（約20秒・約40秒）。" },
-  null, null, null, null, null,
+  { title: "限界チャレンジ！", sub: "①限界！たのしくポーズ", href: "pictbeat.html#endless", pose: "star", art: "genkai", cls: "genkai",
+    bestKey: "pictgate.best.endless1",
+    catch: "ライフが尽きるまでポーズ！",
+    desc: "①限界！たのしくポーズ：ハート5個がなくなるまで、ポーズを決めつづけてスコアを競う。20秒で☆2、40秒からは10秒ごとにだんだん速くなる。10コンボごとに得点×1.2。（②は準備中）" },
+  null, null, null, null,
 ];
+function loadBest(key) { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } }
 
 const LEGS = { LTH: -97, LSH: -92, RTH: -83, RSH: -88 };
 const POSES = {
@@ -114,6 +123,8 @@ const POSES = {
   attention: { LUA: -100, LFA: -95, RUA: -80, RFA: -85, LTH: -93, LSH: -91, RTH: -87, RSH: -89 },
   rightUp:   { LUA: -100, LFA: -95, RUA: 70, RFA: 80, ...LEGS },
   leftUp:    { LUA: 110, LFA: 100, RUA: -80, RFA: -85, ...LEGS },
+  star:      { LUA: 140, LFA: 140, RUA: 40, RFA: 40, LTH: -120, LSH: -120, RTH: -60, RSH: -60 },
+  squat:     { LUA: -130, LFA: -95, RUA: -50, RFA: -85, LTH: -155, LSH: -95, RTH: -25, RSH: -85 },
 };
 const $ = (id) => document.getElementById(id);
 const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -181,6 +192,32 @@ const ARTS = {
     // 決まった！の表示
     if ((t % gap) < 0.35) { c.font = FONT(44); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = "#0b0f1d"; c.strokeText("OK!", jx + 150, 175); c.fillStyle = "#3ddc97"; c.fillText("OK!", jx + 150, 175); c.textAlign = "left"; }
   },
+  // ハート5個とスピードアップ、どんどん速く流れるカード
+  genkai(c, W, H, t) {
+    c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
+    const cyc = t % 10, lives = 5 - Math.min(4, Math.floor(cyc / 2));
+    const heart = (x, y, s, on) => {
+      c.save(); c.translate(x, y); c.scale(s, s); c.beginPath(); c.moveTo(0, .35);
+      c.bezierCurveTo(-.1, .25, -.5, .05, -.5, -.2); c.bezierCurveTo(-.5, -.45, -.2, -.55, 0, -.3);
+      c.bezierCurveTo(.2, -.55, .5, -.45, .5, -.2); c.bezierCurveTo(.5, .05, .1, .25, 0, .35); c.closePath();
+      if (on) { c.fillStyle = "#ff5d6c"; c.fill(); } else { c.lineWidth = .07; c.strokeStyle = "#4a5583"; c.stroke(); }
+      c.restore();
+    };
+    for (let i = 0; i < 5; i++) heart(46 + i * 52, 58, 46, i < lives);
+    const bpm = 120 + Math.floor(cyc / 2) * 12;
+    c.fillStyle = "#7fe7ff"; c.font = FONT(26); c.textAlign = "right"; c.textBaseline = "alphabetic"; c.fillText(`BPM ${bpm}`, W - 24, 70); c.textAlign = "left";
+    c.fillStyle = "#161c36"; c.fillRect(0, 120, W, 220);
+    const jx = 92, cw = 124, ch = 160, cy = 230;
+    rr(c, jx - cw / 2 - 8, cy - ch / 2 - 8, cw + 16, ch + 16, 14); c.lineWidth = 6; c.strokeStyle = "#ffd23f"; c.stroke();
+    const seq = ["star", "squat", "banzai", "tpose", "rightUp"], speed = 260 * bpm / 120, gap = 1.0 * 120 / bpm;
+    for (let k = 0; k < 6; k++) {
+      const n = Math.floor(t / gap) + k, x = jx + (n * gap - t) * speed;
+      if (x < jx - 2 || x > W + cw) continue;
+      rr(c, x - cw / 2, cy - ch / 2, cw, ch, 12); c.fillStyle = "#ffd23f"; c.fill();
+      drawPicto(c, POSES[seq[n % seq.length]], { x: x - cw / 2 + 6, y: cy - ch / 2 + 6, w: cw - 12, h: ch - 12 }, "#1a1400", 0.19);
+    }
+    if ((cyc % 2) < 0.6) { c.font = FONT(40); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = "#0b0f1d"; c.strokeText("スピードアップ！", W / 2 + 60, 175); c.fillStyle = "#ffd23f"; c.fillText("スピードアップ！", W / 2 + 60, 175); c.textAlign = "left"; }
+  },
   empty(c, W, H) {
     c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
     c.setLineDash([14, 12]); c.lineWidth = 4; c.strokeStyle = "#2a3356"; rr(c, 30, 30, W - 60, H - 60, 20); c.stroke(); c.setLineDash([]);
@@ -190,12 +227,13 @@ const ARTS = {
 
 // ---------- ② メニュー ----------
 let selected = 0;
+try { const v = Number(sessionStorage.getItem("pictgate.slot")); if (v >= 0 && v < 6) selected = v; } catch {}
 const infoArt = $("infoArt"), ig = infoArt.getContext("2d");
 function renderSlots() {
   const ul = $("slots"); ul.textContent = "";
   SLOTS.forEach((gm, i) => {
     const li = document.createElement("li");
-    const b = document.createElement("button"); b.type = "button"; b.className = "slot" + (gm ? " ready" : "");
+    const b = document.createElement("button"); b.type = "button"; b.className = "slot" + (gm ? " ready" : "") + (gm && gm.cls ? " " + gm.cls : "");
     b.setAttribute("aria-pressed", String(i === selected));
     if (gm) {
       const cv = document.createElement("canvas"); cv.width = 100; cv.height = 120;
@@ -204,7 +242,7 @@ function renderSlots() {
       b.append(cv, sp); b.setAttribute("aria-label", gm.title);
     } else { b.textContent = "あき"; b.setAttribute("aria-label", "空き枠 " + (i + 1)); }
     // 選ぶと上の説明が変わる。選んでいる枠をもう一度押すとスタート
-    b.addEventListener("click", () => { if (i === selected && gm) play(); else { selected = i; renderSlots(); renderInfo(); } });
+    b.addEventListener("click", () => { if (i === selected && gm) play(); else { selected = i; renderSlots(); renderInfo(); try { sessionStorage.setItem("pictgate.slot", String(i)); } catch {} } });
     li.appendChild(b); ul.appendChild(li);
   });
 }
@@ -215,6 +253,12 @@ function renderInfo() {
   $("infoCatch").textContent = gm ? gm.catch : "準備中";
   $("infoDesc").textContent = gm ? gm.desc : "ここに新しいゲームが入る予定です。";
   $("btnPlay").style.visibility = gm ? "visible" : "hidden";
+  // ベストスコア（この端末に保存されている記録）
+  const bp = $("infoBest"); bp.hidden = !(gm && gm.bestKey);
+  if (gm && gm.bestKey) {
+    const best = loadBest(gm.bestKey); bp.textContent = "ベストスコア";
+    const b = document.createElement("b"); b.textContent = best ? best.toLocaleString("ja-JP") : "まだなし"; bp.appendChild(b);
+  }
 }
 function animInfo(now) {
   const gm = SLOTS[selected];
@@ -234,6 +278,8 @@ function show() {
 $("btnStart").addEventListener("click", () => { location.hash = "menu"; });
 $("btnBack").addEventListener("click", () => { location.hash = ""; });
 window.addEventListener("hashchange", show);
+// ゲームから戻ったときにベストスコアを読み直す
+window.addEventListener("pageshow", () => { if (!$("menu").hidden) renderInfo(); });
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { renderSlots(); renderInfo(); show(); });
 </script>
 
