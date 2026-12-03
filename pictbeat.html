@@ -56,6 +56,9 @@ h1 span { color: var(--accent); }
 .song small { grid-column: 1; color: var(--muted); font-size: .8rem; }
 .song .stars { grid-row: 1 / span 2; grid-column: 2; color: var(--accent); letter-spacing: .1em; }
 .logo span { color: var(--accent); }
+.bgmpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-start; font-size: .8rem; color: var(--muted); padding: 0 4px; }
+.chip { flex: 0 0 auto; padding: 5px 10px; font-size: .78rem; border-radius: 999px; }
+.chip[aria-pressed="true"] { background: var(--accent); color: #1a1400; border-color: var(--accent); }
 .backbtn { flex: 0 0 auto; padding: 6px 14px; font-size: .85rem; }
 .songname { font-weight: 700; color: var(--muted); font-size: .9rem; letter-spacing: .06em; }
 .notice { margin: 0; font-size: .85rem; font-weight: 700; color: #1a1400; background: var(--accent); border-radius: 10px; padding: 6px 12px; max-width: 34ch; }
@@ -259,6 +262,15 @@ function chartFor(sg, df) {
   return (sg.charts[df.level] = notes);
 }
 let pickStep = "diff"; // "diff" → "song"
+// 限界！用のエンドレスBGM：アウトロを外して、きれいにつながる所でループ（秒は loop ファイルの中の位置）
+//  BPMが上がると再生速度を上げて拍を合わせる（そのぶん音も高くなる）
+const LOOPS = [
+  { id: "synth", title: "仮BGM（電子音）" },
+  { id: "hold", title: "Hold That Pose", audio: "songs/hold_that_pose_loop.mp3", loopStart: 4, loopEnd: 44 },
+  { id: "freeze", title: "Freeze the Frame", audio: "songs/freeze_the_frame_loop.mp3", loopStart: 0, loopEnd: 40 },
+];
+let BGM = LOOPS[0];
+try { const v = localStorage.getItem("pictgate.endless.bgm"); BGM = LOOPS.find(l => l.id === v) || LOOPS[0]; } catch {}
 let SONG = IS_ENDLESS ? ENDLESS : SONGS[0];
 
 // ---------- ポーズ（角度は画面上の向き。0°=右、90°=上、-90°=下、180°=左。L/R は画面の左右） ----------
@@ -345,6 +357,20 @@ function renderSongs() {
     };
     const best = loadBest();
     add(ENDLESS.title, `${ENDLESS.sub} ・ ベスト ${best ? best.toLocaleString("ja-JP") : "まだなし"}`, true);
+    // ①の曲えらび
+    const li = document.createElement("li"), box = document.createElement("div"); box.className = "bgmpick";
+    const lab = document.createElement("span"); lab.textContent = "①の曲："; box.appendChild(lab);
+    for (const l of LOOPS) {
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = l.title; c.setAttribute("aria-pressed", String(l === BGM));
+      c.addEventListener("click", () => {
+        BGM = l; try { localStorage.setItem("pictgate.endless.bgm", l.id); } catch {}
+        renderSongs();
+        if (l.audio) { setStatus(`「${l.title}」を読み込み中…`); loadSongAudio(l).then(() => { if (BGM === l) setStatus(`①の曲：${l.title}（下のボタンでスタート）`); }).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); }
+        else setStatus("①の曲：仮BGM（下のボタンでスタート）");
+      });
+      box.appendChild(c);
+    }
+    li.appendChild(box); ul.appendChild(li);
     let best2 = 0; try { best2 = Number(localStorage.getItem("pictgate.best.plank")) || 0; } catch {}
     add("②限界！プランク", `くずれるまでキープ ・ ベスト ${best2 ? best2.toLocaleString("ja-JP") : "まだなし"}`, true, "plank.html");
     $("songName").textContent = "①は下のボタンでスタート。②を押すとプランクへ";
@@ -392,12 +418,12 @@ function selectDiff(df) {
 const audioCache = {};
 async function loadSongAudio(sg) {
   if (!sg.audio) return null;
-  if (!audioCache[sg.id]) audioCache[sg.id] = (async () => {
+  if (!audioCache[sg.audio]) audioCache[sg.audio] = (async () => {
     if (!actx) ensureAudio(true);
     const r = await fetch(new URL(sg.audio, location.href).href); if (!r.ok) throw new Error(r.status);
     return (sg.buffer = await actx.decodeAudioData(await r.arrayBuffer()));
   })();
-  try { return await audioCache[sg.id]; } catch (e) { delete audioCache[sg.id]; throw e; }
+  try { return await audioCache[sg.audio]; } catch (e) { delete audioCache[sg.audio]; throw e; }
 }
 function selectSong(sg) {
   applyJudge(sg);
@@ -563,6 +589,11 @@ function sfx(kind) {
 function newGame(m) {
   ensureAudio();
   // 曲ファイルの読み込みが終わっていなければ、終わってから始める
+  if (SONG.endless && BGM.audio && !BGM.buffer) {
+    setStatus(`「${BGM.title}」を読み込み中…`);
+    loadSongAudio(BGM).then(() => newGame(m)).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
+    return;
+  }
   if (SONG.audio && !SONG.buffer && !songBuffer) {
     setStatus(`「${SONG.title}」の曲を読み込み中…`);
     loadSongAudio(SONG).then(() => newGame(m)).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
@@ -602,7 +633,13 @@ function beginSong(G) {
     const src = actx.createBufferSource(); src.buffer = buf; src.connect(G.bus);
     const startAt = G.t0 - offset;
     if (startAt >= now) src.start(startAt); else src.start(now, now - startAt);
-  } else if (SONG.endless) { /* エンドレスは frame() の extendEndless() で少し先まで順に鳴らす */ }
+  } else if (SONG.endless) {
+    // 曲ファイルのBGMはループ再生（拍の速さは extendEndless() で再生速度を変えて合わせる）。仮BGMは frame() で少し先まで順に鳴らす
+    if (BGM.buffer) {
+      const src = actx.createBufferSource(); src.buffer = BGM.buffer; src.loop = true;
+      src.loopStart = BGM.loopStart; src.loopEnd = BGM.loopEnd; src.connect(G.bus); src.start(G.t0); G.bgmSrc = src;
+    }
+  }
   else (SONG.style === "drill" ? scheduleDrillBgm : scheduleTempBgm)(G.bus, G.t0, SONG_BPM(), SONG.endBeat);
   tone(G.bus, now + 0.01, "sine", 880, 0.25, 0.12); tone(G.bus, now + 0.12, "sine", 1320, 0.25, 0.2);
 }
@@ -645,10 +682,12 @@ function extendEndless(G, t) {
         G.fx.push({ kind: "level", t: time, text: first2 ? "☆2 スタート！" : "スピードアップ！", sub: `BPM ${bpm}` });
       }
       G.curSpb = spb; G.maxBpm = Math.max(G.maxBpm, bpm);
+      if (G.bgmSrc) G.bgmSrc.playbackRate.setValueAtTime(bpm / 120, Math.max(actx.currentTime, G.t0 + time));
     }
     const spb = G.curSpb;
     G.beats.push({ b, time, spb, bpm: Math.round(60 / spb) });
-    if (G.t0 + time >= actx.currentTime - 0.02) (time < ENDLESS_RULE.phase2 ? popBeat : drillBeat)(G.bus, G.t0 + time, b, spb);
+    if (!G.bgmSrc && G.t0 + time >= actx.currentTime - 0.02) (time < ENDLESS_RULE.phase2 ? popBeat : drillBeat)(G.bus, G.t0 + time, b, spb);
+    else if (G.bgmSrc && b >= 4 && b < 8 && G.t0 + time >= actx.currentTime - 0.02) tone(G.bus, G.t0 + time, "square", b === 4 ? 1320 : 990, 0.1, 0.08); // カウント
     if (b >= G.nextNoteBeat) {
       const easy = time < ENDLESS_RULE.phase2, pool = easy ? POOL1 : POOL2;
       let pose; do { pose = pool[Math.floor(Math.random() * pool.length)]; } while (pose === G.lastPose);
@@ -741,6 +780,7 @@ function finish() {
   const fadeAt = actx.currentTime;
   G.bus.gain.setValueAtTime(G.bus.gain.value, fadeAt); G.bus.gain.linearRampToValueAtTime(0.0001, fadeAt + 1.2);
   setTimeout(() => { try { G.comp.disconnect(); } catch {} }, 1400);
+  try { G.bgmSrc?.stop(fadeAt + 1.3); } catch {}
   try { wakeLock?.release(); } catch {}
   if (SONG.endless) { finishEndless(G); return; }
   const total = G.notes.length, maxScore = G.notes.reduce((s, _, i) => s + Math.round(PTS.PERFECT * (1 + Math.min(i, 10) * 0.05)), 0);
@@ -1248,6 +1288,7 @@ if (IS_ENDLESS) {
 }
 $("btnDiffBack").addEventListener("click", () => { pickStep = "diff"; renderSongs(); setStatus("難易度をえらんでください"); });
 applyJudge(SONG); renderSongs(); drawAttract();
+if (IS_ENDLESS && BGM.audio) loadSongAudio(BGM).catch(() => {});
 try {
   const base = new URL("./lib/", location.href).href;
   const { FilesetResolver, PoseLandmarker } = await import(base + "vision_bundle.mjs");

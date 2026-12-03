@@ -40,6 +40,9 @@ h1 span { color: var(--accent); }
 .song b { font-family: var(--font-display); font-weight: 400; font-size: 1.05rem; }
 .song small { grid-column: 1; color: var(--muted); font-size: .8rem; }
 .song .stars { grid-row: 1 / span 2; grid-column: 2; color: var(--accent); }
+.bgmpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: .8rem; color: var(--muted); }
+.chip { flex: 0 0 auto; padding: 5px 10px; font-size: .78rem; border-radius: 999px; }
+.chip[aria-pressed="true"] { background: var(--accent); color: #1a1400; border-color: var(--accent); }
 .howto { font-size: .9rem; max-width: 32ch; }
 .result-title { font-family: var(--font-display); font-size: clamp(1.7rem, 9vw, 2.6rem); line-height: 1.1; color: var(--muted); }
 .result-title.win { color: var(--accent); }
@@ -77,6 +80,7 @@ details ul { padding-left: 1.2em; margin: 6px 0; }
         <li><a class="song" href="pictbeat.html#endless"><b>①限界！たのしくポーズ</b><span class="stars">∞</span><small id="best1">ライフ3 ・ だんだん速くなる</small></a></li>
         <li><a class="song" href="plank.html" aria-current="true"><b>②限界！プランク</b><span class="stars">∞</span><small id="best2">くずれるまでキープ</small></a></li>
       </ul>
+      <div class="bgmpick" id="bgmPick"></div>
       <p class="howto">スマホを顔の前の床に立てて置き、ひじをついたプランクの姿勢になると自動でスタート。キープしているあいだ得点が入りつづけます。おしりが上がったり、腕のU字の中に体が見えたら終わり！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
@@ -162,6 +166,47 @@ function tone(freq, dur, peak = 0.2, type = "sine", delay = 0) {
   o.connect(v).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
 }
 
+// ---------- BGM（えらんだ曲をループ再生。キープ中だけ流れる） ----------
+const LOOPS = [
+  { id: "none", title: "なし" },
+  { id: "hold", title: "Hold That Pose", audio: "songs/hold_that_pose_loop.mp3", loopStart: 4, loopEnd: 44 },
+  { id: "freeze", title: "Freeze the Frame", audio: "songs/freeze_the_frame_loop.mp3", loopStart: 0, loopEnd: 40 },
+];
+let BGM = LOOPS[1];
+try { const v = localStorage.getItem("pictgate.plank.bgm"); if (v) BGM = LOOPS.find(l => l.id === v) || BGM; } catch {}
+const bufCache = {};
+function loadLoop(l) {
+  if (!l.audio) return Promise.resolve(null);
+  if (!bufCache[l.audio]) bufCache[l.audio] = (async () => {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const r = await fetch(new URL(l.audio, location.href).href); if (!r.ok) throw new Error(r.status);
+    return (l.buffer = await actx.decodeAudioData(await r.arrayBuffer()));
+  })().catch(e => { delete bufCache[l.audio]; throw e; });
+  return bufCache[l.audio];
+}
+function renderBgm() {
+  const box = $("bgmPick"); box.textContent = "";
+  const lab = document.createElement("span"); lab.textContent = "BGM："; box.appendChild(lab);
+  for (const l of LOOPS) {
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = l.title; c.setAttribute("aria-pressed", String(l === BGM));
+    c.addEventListener("click", () => { BGM = l; try { localStorage.setItem("pictgate.plank.bgm", l.id); } catch {} renderBgm(); loadLoop(l).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); });
+    box.appendChild(c);
+  }
+}
+let bgmSrc = null, bgmGain = null;
+function startBgm() {
+  stopBgm();
+  if (!BGM.buffer || !actx) return;
+  bgmGain = actx.createGain(); bgmGain.gain.value = 0.6; bgmGain.connect(actx.destination);
+  bgmSrc = actx.createBufferSource(); bgmSrc.buffer = BGM.buffer; bgmSrc.loop = true; bgmSrc.loopStart = BGM.loopStart; bgmSrc.loopEnd = BGM.loopEnd;
+  bgmSrc.connect(bgmGain); bgmSrc.start(actx.currentTime + 0.05, BGM.loopStart);
+}
+function stopBgm() {
+  if (!bgmSrc) return;
+  const t = actx.currentTime; try { bgmGain.gain.setValueAtTime(bgmGain.gain.value, t); bgmGain.gain.linearRampToValueAtTime(0.0001, t + 0.8); bgmSrc.stop(t + 0.85); } catch {}
+  bgmSrc = null;
+}
+
 // ---------- 姿勢の判定 ----------
 // 正面（床に置いたスマホ）から見たプランク：顔・両肩・両ひじが見えて、ひじが肩より下（床側）にある。
 // 腰は顔や肩のうしろに隠れているのが正しい形。腰が顔より上に出たら「おしりが上がってる」、
@@ -240,6 +285,7 @@ function demoLandmarks(t) {
 // ---------- ゲームの進行 ----------
 function newGame(m) {
   ensureAudio(); mode = m;
+  if (BGM.audio && !BGM.buffer) { setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => newGame(m)).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
   game = { phase: "wait", okSince: null, startT: null, score: 0, rate: RATE0, badSince: null, badState: null, fx: [], lastSec: 0, finished: false, reason: "", endT: null, check: null };
   $("titlePanel").hidden = true; $("resultPanel").hidden = true; $("controls").hidden = true;
   $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -254,7 +300,7 @@ function update(G, chk) {
   if (G.phase === "wait") {
     if (chk.state === "ok") { if (G.okSince == null) G.okSince = t; } else G.okSince = null;
     if (G.okSince != null && t - G.okSince >= START_HOLD) {
-      G.phase = "play"; G.startT = t; G.lastT = t;
+      G.phase = "play"; G.startT = t; G.lastT = t; startBgm();
       tone(880, 0.12, 0.25); tone(1320, 0.2, 0.25, "sine", 0.1);
       G.fx.push({ kind: "big", t, text: "スタート！" });
     }
@@ -276,7 +322,7 @@ function update(G, chk) {
   if (G.badSince != null && t - G.badSince >= TOL.outSec) end(G, G.badState);
 }
 function end(G, chk) {
-  G.phase = "over"; G.endT = now(); G.time = G.endT - G.startT;
+  G.phase = "over"; G.endT = now(); G.time = G.endT - G.startT; stopBgm();
   G.reason = chk.state === "hipUp" ? "おしりが上がった" : chk.state === "belly" ? "U字の中に体が見えた" : chk.state === "notPlank" ? "ひじが床からはなれた" : "顔や肩が画面から外れた";
   tone(220, 0.35, 0.25, "square"); tone(160, 0.5, 0.2, "square", 0.25);
   setTimeout(() => finish(G), 1500);
@@ -466,7 +512,8 @@ window.addEventListener("pageshow", renderBests);
 
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
-renderBests(); drawAttract();
+renderBests(); renderBgm(); drawAttract();
+if (BGM.audio) loadLoop(BGM).catch(() => {});
 try {
   const base = new URL("./lib/", location.href).href;
   const { FilesetResolver, PoseLandmarker } = await import(base + "vision_bundle.mjs");
