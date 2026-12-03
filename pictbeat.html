@@ -617,6 +617,19 @@ function drawSkeleton(J, per) {
   }
 }
 
+// ボスの色：体力が半分以下で黄色くゆっくり点滅、残り10%以下で赤く速く点滅
+function mixHex(a, b, k) {
+  const p = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(",") + ")";
+}
+function bossColor() {
+  const G = game, r = G.hp / BOSS_HP, base = "#ff4fa3", sec = performance.now() / 1000;
+  if (G.hp <= 0) return base;
+  if (r <= 0.1) return mixHex(base, "#ff1a1a", (Math.sin(sec * Math.PI * 2 / 0.3) + 1) / 2);   // 0.3秒周期
+  if (r <= 0.5) return mixHex(base, "#ffd23f", (Math.sin(sec * Math.PI * 2 / 1.4) + 1) / 2);   // 1.4秒周期
+  return base;
+}
 function drawEnemy(t) {
   const G = game, { x, y, r } = ENEMY;
   let dx = 0, dy = Math.sin(t * Math.PI * 2 / (G.spb * 2)) * 3, scale = 1, alpha = 1;
@@ -626,7 +639,7 @@ function drawEnemy(t) {
   if (alpha <= 0) return;
   g.save(); g.globalAlpha = alpha; g.translate(x + dx, y + dy); g.scale(scale, scale);
   const flash = since >= 0 && since < 0.12;
-  g.fillStyle = flash ? "#ffffff" : "#ff4fa3";
+  g.fillStyle = flash ? "#ffffff" : bossColor();
   // 角
   g.beginPath(); g.moveTo(-r * .62, -r * .55); g.lineTo(-r * .38, -r * 1.12); g.lineTo(-r * .1, -r * .78); g.closePath(); g.fill();
   g.beginPath(); g.moveTo(r * .62, -r * .55); g.lineTo(r * .38, -r * 1.12); g.lineTo(r * .1, -r * .78); g.closePath(); g.fill();
@@ -655,7 +668,7 @@ function drawHud(t) {
   g.fillStyle = "#9aa4c2"; g.font = FONT(20); g.textAlign = "left"; g.textBaseline = "alphabetic";
   g.fillText(G.defeatT != null ? "BOSS  撃破！" : "BOSS", bx, by - 8);
   roundRect(bx, by, bw, bh, 12); g.fillStyle = "#2a3356"; g.fill();
-  if (G.hpShown > 0.3) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 12); g.fillStyle = "#ff4fa3"; g.fill(); }
+  if (G.hpShown > 0.3) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 12); g.fillStyle = bossColor(); g.fill(); }
   // スコアとコンボ
   g.fillStyle = "#eef2fb"; g.font = FONT(52); g.textAlign = "right";
   g.fillText(G.score.toLocaleString("ja-JP"), 700, 112);
