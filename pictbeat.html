@@ -140,7 +140,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <ul>
       <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。白い人型に重なると曲が始まります。</li>
       <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に届く少し前から（判定枠が緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK、キープ中ずっと PERFECTライン 以上なら PERFECT。届くまでに決まらなければ BAD です。</li>
-      <li>腕・脚の8部位の向きをお手本と比べます。1曲目：12°以内で満点・50°で0点、1か所でも約35°ずれたら不成立、キープ0.25秒、受付0.8秒前から、OKライン75%。2曲目（ゆるめ）：18°以内で満点・65°で0点、1か所のずれは約55°まで許す、キープ0.15秒、受付1.0秒前から、OKライン60%。2曲目から増えたポーズ（ひざタッチ・しゃがむ・大の字・片足横・ななめ）はさらにゆるく、角度の許容1.4倍・1か所のずれは問わない・OKライン10%下げ。</li>
+      <li>腕・脚の8部位の向きをお手本と比べます。1曲目：12°以内で満点・50°で0点、1か所でも約35°ずれたら不成立、キープ0.25秒、受付0.8秒前から、OKライン75%。2曲目（ゆるめ）：18°以内で満点・65°で0点、1か所のずれは約55°まで許す、キープ0.15秒、受付1.0秒前から、OKライン60%。2曲目から増えたポーズ（ひざタッチ・しゃがむ・大の字・片足横・ななめ）はさらにゆるく、角度の許容1.25倍・1か所のずれは問わない・OKライン10%下げ。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
       <li>PERFECT と OK でボスにダメージ。連続で決めるとコンボボーナスでスコアが伸びます。</li>
@@ -231,8 +231,8 @@ function mirrorAngles(a) {
 POSES.crossL = { name: "左手で右ひざ", angles: mirrorAngles(POSES.crossR.angles) };
 POSES.legL = { name: "左足を横に", angles: mirrorAngles(POSES.legR.angles) };
 POSES.diagL = { name: "ななめライン", angles: mirrorAngles(POSES.diagR.angles) };
-// 新しく追加したポーズは判定をさらにゆるく：角度の許容を1.4倍、1か所だけのずれは問わない、OKラインを10%下げる
-for (const k of ["crossR", "crossL", "squat", "star", "legR", "legL", "diagR", "diagL"]) Object.assign(POSES[k], { ease: 1.4, okBonus: 10 });
+// 新しく追加したポーズは判定をさらにゆるく：角度の許容を1.25倍、1か所だけのずれは問わない、OKラインを10%下げる
+for (const k of ["crossR", "crossL", "squat", "star", "legR", "legL", "diagR", "diagL"]) Object.assign(POSES[k], { ease: 1.25, okBonus: 10 });
 const LIMBS = [
   { key: "LUA", a: "LS", b: "LE" }, { key: "LFA", a: "LE", b: "LW" },
   { key: "RUA", a: "RS", b: "RE" }, { key: "RFA", a: "RE", b: "RW" },
