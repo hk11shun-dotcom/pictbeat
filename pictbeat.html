@@ -211,12 +211,13 @@ const SONGS = [
 // ---------- 限界チャレンジ ①限界！たのしくポーズ（ライフが尽きるまで続くエンドレス） ----------
 //  0〜20秒: ☆1（1曲目のポーズと判定・BPM120・2拍ごと）
 // 20〜40秒: ☆2（2曲目のポーズと判定・BPM132・4拍/2拍の交互）
-// 40秒〜  : 10秒ごとに BPM を +6（シャトルラン方式、上限200）
+// 40秒〜  : 7秒ごとに BPM アップ（150までは+10、そのあと+6。シャトルラン方式、上限なし）。BPM150超で3連続、200超で4連続のノーツも出る
 const ENDLESS = {
   id: "endless1", endless: true, title: "①限界！たのしくポーズ", sub: "ライフ3 ・ だんだん速くなる", level: 3, style: "pop",
   judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [],
 };
-const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 10, bpm1: 120, bpm2: 132, inc: 6, maxBpm: 200, lives: 3 };
+const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 7, bpm1: 120, bpm2: 132, incFast: 10, inc: 6, maxBpm: Infinity, lives: 3,
+  run3Over: 150, run4Over: 200 };  // BPMがこれを超えると、2拍おきの連続ノーツが3個・4個つづくことがある
 const POOL1 = ["banzai", "tpose", "attention", "rightUp", "leftUp"];
 const POOL2 = ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"];
 const IS_ENDLESS = /endless/.test(location.hash);
@@ -264,7 +265,7 @@ const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh
 // ---------- ゲームの数値 ----------
 const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まるまで
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
-const APPROACH = 2.0;        // ノーツが現れてから判定枠に届くまで（秒）
+let APPROACH = 2.0;          // ノーツが現れてから判定枠に届くまで（秒）。エンドレスでBPM132を超えたら速さに合わせて短くする（カードが重ならないように）
 const GRACE = 0.3;           // 判定枠に届いてからこの秒数までは受け付ける（過ぎても決まらなければ BAD）
 let HOLD = 0.25;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
 let ACCEPT = 0.8;            // 判定枠に届く何秒前から受け付けるか（カードが見えてすぐには決まらない）
@@ -507,7 +508,7 @@ function newGame(m) {
     beats: SONG.endless ? [] : Array.from({ length: SONG.endBeat + 8 }, (_, b) => ({ b, time: b * spb, spb })),
     endTime: SONG.endless ? Infinity : SONG.endBeat * spb,
     // エンドレス用
-    lives: ENDLESS_RULE.lives, lifeLostT: -9, overT: null, nextBeatTime: 0, curSpb: spb, nextNoteBeat: 8, gapFlip: false, lastPose: null, noteCount: 0, maxBpm: ENDLESS_RULE.bpm1, newBest: false,
+    lives: ENDLESS_RULE.lives, lifeLostT: -9, overT: null, nextBeatTime: 0, curSpb: spb, nextNoteBeat: 8, runLeft: 0, lastPose: null, noteCount: 0, maxBpm: ENDLESS_RULE.bpm1, newBest: false,
     score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, OK: 0, BAD: 0 },
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
@@ -554,7 +555,11 @@ function endlessBpm(time) {
   const R = ENDLESS_RULE;
   if (time < R.phase2) return R.bpm1;
   if (time < R.phase3) return R.bpm2;
-  return Math.min(R.maxBpm, R.bpm2 + R.inc * (Math.floor((time - R.phase3) / R.step) + 1));
+  // 40秒から7秒ごとに1段階：BPM150を超えるまでは+10（142→152）、そのあとは+6（158→164…）
+  const k = Math.floor((time - R.phase3) / R.step) + 1;
+  let bpm = R.bpm2;
+  for (let i = 0; i < k; i++) bpm += bpm <= 150 ? R.incFast : R.inc;
+  return Math.min(R.maxBpm, bpm);
 }
 const endlessStars = (time) => time < ENDLESS_RULE.phase2 ? 1 : time < ENDLESS_RULE.phase3 ? 2 : 3;
 function extendEndless(G, t) {
@@ -576,8 +581,16 @@ function extendEndless(G, t) {
       let pose; do { pose = pool[Math.floor(Math.random() * pool.length)]; } while (pose === G.lastPose);
       G.lastPose = pose;
       G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : SONGS[1].judge });
-      G.gapFlip = !G.gapFlip;
-      G.nextNoteBeat = b + (easy ? 2 : G.gapFlip ? 4 : 2);
+      // ☆2以降：2拍おきの連続（ふだん2個、BPM150超で2〜3個、200超で2〜4個）のあと4拍あける
+      if (easy) G.nextNoteBeat = b + 2;
+      else {
+        if (G.runLeft <= 0) {
+          const bpm = 60 / spb, maxRun = bpm > ENDLESS_RULE.run4Over ? 4 : bpm > ENDLESS_RULE.run3Over ? 3 : 2;
+          G.runLeft = 2 + Math.floor(Math.random() * (maxRun - 1));
+        }
+        G.runLeft--;
+        G.nextNoteBeat = b + (G.runLeft > 0 ? 2 : 4);
+      }
     }
     G.nextBeatTime += spb;
   }
@@ -829,8 +842,8 @@ function drawEndlessHud(t) {
   if (G.combo >= 2) {
     g.fillStyle = "#ffd23f"; g.font = FONT(36); g.fillText(`${G.combo}`, 24, 128);
     const w = g.measureText(`${G.combo}`).width;
-    g.font = FONT(18); g.fillText("COMBO", 32 + w, 128);
-    if (G.combo >= COMBO_STEP) { g.fillStyle = "#7fe7ff"; g.font = FONT(24); g.fillText(`${comboBase(G.combo).toLocaleString("ja-JP")}点`, 112 + w, 128); }
+    g.font = FONT(18); g.fillText("COMBO", 32 + w, 128); const cw = g.measureText("COMBO").width;
+    if (G.combo >= COMBO_STEP) { g.fillStyle = "#7fe7ff"; g.font = FONT(24); g.fillText(`${comboBase(G.combo).toLocaleString("ja-JP")}点`, 46 + w + cw, 128); }
   }
 }
 function drawHud(t) {
@@ -956,7 +969,11 @@ function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
   requestAnimationFrame(frame);
   const G = game, t = songTime();
-  if (SONG.endless && G.t0 != null && !G.finished) extendEndless(G, t);
+  if (SONG.endless && G.t0 != null && !G.finished) {
+    extendEndless(G, t);
+    let cur = null; for (let i = G.beats.length - 1; i >= 0; i--) if (G.beats[i].time <= Math.max(0, t)) { cur = G.beats[i]; break; }
+    APPROACH = 2.0 * Math.min(1, ENDLESS_RULE.bpm2 / (cur ? cur.bpm : ENDLESS_RULE.bpm1));
+  }
 
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
   // カメラ / デモ背景
@@ -1122,7 +1139,7 @@ if (IS_ENDLESS) {
   $("pageTitle").innerHTML = "限界<span>チャレンジ！</span>";
   $("pageTag").textContent = "ライフが尽きるまで";
   $("pickLogo").innerHTML = "限界<span>チャレンジ！</span>";
-  $("howto").textContent = "ハート3個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは10秒ごとにだんだん速くなる！10コンボごとに1ポーズの基礎点が625点アップ！";
+  $("howto").textContent = "ハート3個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは7秒ごとにだんだん速くなる（上限なし）！10コンボごとに1ポーズの基礎点が625点アップ！";
   $("songInput").closest("details").hidden = true;
 }
 applyJudge(SONG); renderSongs(); drawAttract();

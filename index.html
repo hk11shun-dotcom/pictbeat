@@ -111,7 +111,7 @@ const SLOTS = [
   { title: "限界チャレンジ！", sub: "①限界！たのしくポーズ", href: "pictbeat.html#endless", pose: "star", art: "genkai", cls: "genkai",
     bestKey: "pictgate.best.endless1",
     catch: "ライフが尽きるまでポーズ！",
-    desc: "①限界！たのしくポーズ：ハート3個がなくなるまで、ポーズを決めつづけてスコアを競う。20秒で☆2、40秒からは10秒ごとにだんだん速くなる。10コンボごとに基礎点アップ。（②は準備中）" },
+    desc: "①限界！たのしくポーズ：ハート3個がなくなるまで、ポーズを決めつづけてスコアを競う。20秒で☆2、40秒からは7秒ごとにだんだん速くなる（上限なし）。10コンボごとに基礎点アップ。（②は準備中）" },
   null, null, null, null,
 ];
 function loadBest(key) { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } }
