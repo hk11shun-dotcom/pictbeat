@@ -97,7 +97,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
   <header>
     <a class="menulink" href="index.html#menu">← メニュー</a>
     <h1 id="pageTitle">ピクト<span>ビート</span></h1>
-    <div class="tag" id="pageTag">たのしくポーズ ・ 難易度2つ・全3曲</div>
+    <div class="tag" id="pageTag">たのしくポーズ ・ 難易度2つ・全4曲</div>
   </header>
 
   <div class="stage" id="stage">
@@ -232,6 +232,11 @@ function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch 
 SONGS.push({
   id: "hold", title: "Hold That Pose", sub: "約20秒 ・ BPM120", level: 1, audio: "songs/hold_that_pose.mp3",
   judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: 40, notes: null,
+});
+// 4曲目：同じくGeminiの曲「Freeze the Frame」を40秒に切り出し（元の12.1秒目から。BPM120、8拍目でサビ、最後2秒フェードアウト）
+SONGS.push({
+  id: "freeze", title: "Freeze the Frame", sub: "約40秒 ・ BPM120", level: 2, audio: "songs/freeze_the_frame.mp3",
+  judge: SONGS[1].judge, bpm: 120, offset: 0, endBeat: 80, notes: null,
 });
 // ---------- 難易度：えらんだ難易度でポーズの種類・判定・譜面が変わる ----------
 const DIFFS = [
