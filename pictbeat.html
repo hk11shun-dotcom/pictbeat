@@ -56,6 +56,7 @@ h1 span { color: var(--accent); }
 .song small { grid-column: 1; color: var(--muted); font-size: .8rem; }
 .song .stars { grid-row: 1 / span 2; grid-column: 2; color: var(--accent); letter-spacing: .1em; }
 .logo span { color: var(--accent); }
+.backbtn { flex: 0 0 auto; padding: 6px 14px; font-size: .85rem; }
 .songname { font-weight: 700; color: var(--muted); font-size: .9rem; letter-spacing: .06em; }
 .notice { margin: 0; font-size: .85rem; font-weight: 700; color: #1a1400; background: var(--accent); border-radius: 10px; padding: 6px 12px; max-width: 34ch; }
 .howto { font-size: .9rem; max-width: 30ch; color: var(--fg); }
@@ -96,13 +97,14 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
   <header>
     <a class="menulink" href="index.html#menu">← メニュー</a>
     <h1 id="pageTitle">ピクト<span>ビート</span></h1>
-    <div class="tag" id="pageTag">たのしくポーズ ・ 全2曲</div>
+    <div class="tag" id="pageTag">たのしくポーズ ・ 難易度2つ・全3曲</div>
   </header>
 
   <div class="stage" id="stage">
     <canvas id="game" width="720" height="1280" aria-label="ゲーム画面"></canvas>
     <div class="panelover" id="titlePanel">
       <div class="logo small" id="pickLogo">曲を<span>えらぶ</span></div>
+      <button class="backbtn" id="btnDiffBack" type="button" hidden>← 難易度をえらびなおす</button>
       <ul class="songs" id="songList" aria-label="曲の一覧"></ul>
       <div class="songname" id="songName"></div>
       <p class="notice">※ロングスカートなどの関節が見えづらい服装では正しく測定できません。</p>
@@ -164,7 +166,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
 // =====================================================================
 const SONGS = [
   {
-    id: "song1", title: "1曲目 ウォームアップ", sub: "約20秒 ・ BPM120", level: 1, style: "pop",
+    id: "song1", title: "ウォームアップ", sub: "約20秒 ・ BPM120 ・ 仮BGM", level: 1, style: "pop",
     judge: { within: 12, zero: 50, limbMin: 0.4, okLine: 75, hold: 0.25, accept: 0.45 },
     bpm: 120, offset: 0, endBeat: 44,
     notes: [
@@ -176,7 +178,7 @@ const SONGS = [
   },
   {
     // 2曲目：運動系の速いビート（BPM132・約40秒）。棒立ちなし、片足上げ・しゃがむ・大の字などを追加し、1曲目のポーズも混ぜる
-    id: "song2", title: "2曲目 ブートダンス", sub: "約40秒 ・ BPM132", level: 2, style: "drill",
+    id: "song2", title: "ブートダンス", sub: "約40秒 ・ BPM132 ・ 仮BGM", level: 2, style: "drill",
     // むずかしいポーズが多いので判定はゆるめ（1か所のずれは約55°まで許す・キープ0.15秒・受付0.5秒前から）
     judge: { within: 18, zero: 65, limbMin: 0.2, okLine: 60, hold: 0.15, accept: 0.5 },
     bpm: 132, offset: 0, endBeat: 88,
@@ -216,7 +218,7 @@ const SONGS = [
 // 40秒〜  : 5秒ごとに BPM アップ（150までは+10、そのあと+6。シャトルラン方式、上限なし）。BPM150超で3連続、200超で4連続のノーツも出る
 const ENDLESS = {
   id: "endless1", endless: true, title: "①限界！たのしくポーズ", sub: "ライフ3 ・ だんだん速くなる", level: 3, style: "pop",
-  judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [],
+  judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [], charts: { 1: [], 2: [] },
 };
 const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 5, bpm1: 120, bpm2: 132, incFast: 10, inc: 6, maxBpm: Infinity, lives: 3,
   run3Over: 150, run4Over: 200 };  // BPMがこれを超えると、2拍おきの連続ノーツが3個・4個つづくことがある
@@ -226,6 +228,32 @@ const IS_ENDLESS = /endless/.test(location.hash);
 const BEST_KEY = "pictgate.best.endless1";
 function loadBest() { try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; } }
 function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+// 3曲目：shunがGeminiで作った曲を20秒に切り出し（元の曲の12.1秒目から。BPM120、0拍目=ファイルの0秒、8拍目でサビに入る）
+SONGS.push({
+  id: "hold", title: "Hold That Pose", sub: "約20秒 ・ BPM120", level: 1, audio: "songs/hold_that_pose.mp3",
+  judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: 40, notes: null,
+});
+// ---------- 難易度：えらんだ難易度でポーズの種類・判定・譜面が変わる ----------
+const DIFFS = [
+  { level: 1, name: "かんたん", desc: "基本の5ポーズ・判定ふつう", judge: SONGS[0].judge, pool: ["banzai", "tpose", "attention", "rightUp", "leftUp"] },
+  { level: 2, name: "ふつう", desc: "片足・しゃがむ・大の字などが増える・判定ゆるめ", judge: SONGS[1].judge,
+    pool: ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"] },
+];
+let DIFF = DIFFS[0];
+// 手で作った譜面（ウォームアップ=かんたん、ブートダンス=ふつう）。ないものは2拍ごとに自動で作る（毎回同じ譜面になるよう乱数は固定）
+SONGS[0].charts = { 1: SONGS[0].notes }; SONGS[1].charts = { 2: SONGS[1].notes };
+function seeded(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+function chartFor(sg, df) {
+  sg.charts = sg.charts || {};
+  if (sg.charts[df.level]) return sg.charts[df.level];
+  const rnd = seeded(sg.id + ":" + df.level), notes = []; let last = null;
+  for (let b = 8; b <= sg.endBeat - 4; b += 2) {
+    let pose; do { pose = df.pool[Math.floor(rnd() * df.pool.length)]; } while (pose === last);
+    last = pose; notes.push({ beat: b, pose });
+  }
+  return (sg.charts[df.level] = notes);
+}
+let pickStep = "diff"; // "diff" → "song"
 let SONG = IS_ENDLESS ? ENDLESS : SONGS[0];
 
 // ---------- ポーズ（角度は画面上の向き。0°=右、90°=上、-90°=下、180°=左。L/R は画面の左右） ----------
@@ -317,20 +345,30 @@ function renderSongs() {
     $("songName").textContent = "①は下のボタンでスタート。②を押すとプランクへ";
     return;
   }
-  for (const sg of SONGS) {
+  const row = (title, stars, subText, pressed, onClick) => {
     const li = document.createElement("li"), b = document.createElement("button");
-    b.type = "button"; b.className = "song"; b.setAttribute("aria-pressed", String(sg === SONG));
-    const t = document.createElement("b"); t.textContent = sg.title;
-    const st = document.createElement("span"); st.className = "stars"; st.textContent = "★".repeat(sg.level) + "☆".repeat(3 - sg.level);
-    const sub = document.createElement("small"); sub.textContent = `${sg.sub} ・ ポーズ${sg.notes.length}回`;
-    b.append(t, st, sub);
-    b.addEventListener("click", () => selectSong(sg));
+    b.type = "button"; b.className = "song"; b.setAttribute("aria-pressed", String(pressed));
+    const t = document.createElement("b"); t.textContent = title;
+    const st = document.createElement("span"); st.className = "stars"; st.textContent = stars;
+    const sub = document.createElement("small"); sub.textContent = subText;
+    b.append(t, st, sub); b.addEventListener("click", onClick);
     li.appendChild(b); ul.appendChild(li);
+  };
+  const stars = (n) => "★".repeat(n) + "☆".repeat(2 - n);
+  $("btnDiffBack").hidden = pickStep !== "song";
+  $("controls").hidden = pickStep !== "song";
+  if (pickStep === "diff") {
+    $("pickLogo").innerHTML = "難易度を<span>えらぶ</span>";
+    for (const df of DIFFS) row(df.name, stars(df.level), df.desc, df === DIFF, () => selectDiff(df));
+    $("songName").textContent = "難易度をえらぶと、曲をえらべます";
+    return;
   }
-  $("songName").textContent = songBuffer ? `曲ファイル差し替え中（BPM ${SONG_BPM()}）` : `「${SONG.title}」をえらんでいます`;
+  $("pickLogo").innerHTML = "曲を<span>えらぶ</span>";
+  for (const sg of SONGS) row(sg.title, stars(DIFF.level), `${sg.sub} ・ ポーズ${chartFor(sg, DIFF).length}回`, sg === SONG, () => selectSong(sg));
+  $("songName").textContent = songBuffer ? `曲ファイル差し替え中（BPM ${SONG_BPM()}）` : `${DIFF.name}「${SONG.title}」をえらんでいます`;
 }
 function applyJudge(sg) {
-  const j = sg.judge;
+  const j = sg.endless ? sg.judge : DIFF.judge;
   PERFECT_WITHIN = j.within; ZERO_BEYOND = j.zero; LIMB_MIN = j.limbMin; HOLD = j.hold; ACCEPT = j.accept;
   $("thr").value = j.okLine; $("thr").dispatchEvent(new Event("input"));
 }
@@ -341,10 +379,26 @@ function useJudge(j) {
   PERFECT_WITHIN = j.within; ZERO_BEYOND = j.zero; LIMB_MIN = j.limbMin; HOLD = j.hold; ACCEPT = j.accept;
   threshold = j.okLine; perfectLine = Math.min(97, j.okLine + 10);
 }
+function selectDiff(df) {
+  DIFF = df; pickStep = "song"; applyJudge(SONG);
+  renderSongs(); setStatus(`${df.name}：曲をえらんで、下のボタンでスタート`);
+}
+// 曲ファイルつきの曲は、えらんだときに読み込んでおく
+const audioCache = {};
+async function loadSongAudio(sg) {
+  if (!sg.audio) return null;
+  if (!audioCache[sg.id]) audioCache[sg.id] = (async () => {
+    if (!actx) ensureAudio(true);
+    const r = await fetch(new URL(sg.audio, location.href).href); if (!r.ok) throw new Error(r.status);
+    return (sg.buffer = await actx.decodeAudioData(await r.arrayBuffer()));
+  })();
+  try { return await audioCache[sg.id]; } catch (e) { delete audioCache[sg.id]; throw e; }
+}
 function selectSong(sg) {
   applyJudge(sg);
   SONG = sg; songBuffer = null; $("bpm").value = sg.bpm; $("offset").value = sg.offset;
-  renderSongs(); setStatus(`「${sg.title}」：下のボタンでスタート`);
+  renderSongs(); setStatus(`${DIFF.name}「${sg.title}」：下のボタンでスタート`);
+  if (sg.audio) { setStatus(`「${sg.title}」の曲を読み込み中…`); loadSongAudio(sg).then(() => { if (SONG === sg) setStatus(`${DIFF.name}「${sg.title}」：下のボタンでスタート`); }).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度えらんでください。", true)); }
 }
 
 // ---------- 角度と一致度（前回の検証と同じ） ----------
@@ -503,13 +557,19 @@ function sfx(kind) {
 // ---------- ゲームの進行 ----------
 function newGame(m) {
   ensureAudio();
+  // 曲ファイルの読み込みが終わっていなければ、終わってから始める
+  if (SONG.audio && !SONG.buffer && !songBuffer) {
+    setStatus(`「${SONG.title}」の曲を読み込み中…`);
+    loadSongAudio(SONG).then(() => newGame(m)).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
+    return;
+  }
   const spb = SONG.endless ? 60 / ENDLESS_RULE.bpm1 : 60 / SONG_BPM();
   const bus = actx.createGain(); bus.gain.value = 0.7;
   const comp = actx.createDynamicsCompressor(); bus.connect(comp).connect(actx.destination);
   mode = m;
   game = {
     t0: null, phase: m === "camera" ? "position" : "play", okSince: null, spb, bus, comp,
-    notes: SONG.notes.map((n, i) => ({ ...n, id: i, time: n.beat * spb, best: 0, grade: null, gradeT: 0 })),
+    notes: (SONG.endless ? [] : chartFor(SONG, DIFF)).map((n, i) => ({ ...n, id: i, time: n.beat * spb, best: 0, grade: null, gradeT: 0 })),
     beats: SONG.endless ? [] : Array.from({ length: SONG.endBeat + 8 }, (_, b) => ({ b, time: b * spb, spb })),
     endTime: SONG.endless ? Infinity : SONG.endBeat * spb,
     // エンドレス用
@@ -532,8 +592,9 @@ function beginSong(G) {
   if (G.t0 != null) return;
   const now = actx.currentTime, offset = SONG_OFFSET();
   G.phase = "play"; G.t0 = now + PREP_SEC + 0.1;
-  if (songBuffer) {
-    const src = actx.createBufferSource(); src.buffer = songBuffer; src.connect(G.bus);
+  const buf = songBuffer || SONG.buffer;
+  if (buf) {
+    const src = actx.createBufferSource(); src.buffer = buf; src.connect(G.bus);
     const startAt = G.t0 - offset;
     if (startAt >= now) src.start(startAt); else src.start(now, now - startAt);
   } else if (SONG.endless) { /* エンドレスは frame() の extendEndless() で少し先まで順に鳴らす */ }
@@ -679,7 +740,7 @@ function finish() {
   const p = $("resultPanel"); p.textContent = "";
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   p.append(el("div", "result-title " + (win ? "win" : "lose"), win ? "撃破！" : "にげられた…"));
-  p.append(el("div", "songname", mode === "demo" ? "デモプレイの結果" : SONG.title));
+  p.append(el("div", "songname", mode === "demo" ? "デモプレイの結果" : `${DIFF.name}「${SONG.title}」`));
   p.append(el("div", "result-score", G.score.toLocaleString("ja-JP")));
   p.append(el("div", "result-rank", `ランク ${rank}`));
   const rows = el("div", "result-rows");
@@ -1159,6 +1220,7 @@ if (IS_ENDLESS) {
   $("howto").textContent = "ハート3個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは5秒ごとにだんだん速くなる（上限なし）！10コンボごとに1ポーズの基礎点が625点アップ！";
   $("songInput").closest("details").hidden = true;
 }
+$("btnDiffBack").addEventListener("click", () => { pickStep = "diff"; renderSongs(); setStatus("難易度をえらんでください"); });
 applyJudge(SONG); renderSongs(); drawAttract();
 try {
   const base = new URL("./lib/", location.href).href;
