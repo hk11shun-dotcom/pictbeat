@@ -139,8 +139,8 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <summary>あそびかた・しくみ</summary>
     <ul>
       <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。白い人型に重なると曲が始まります。</li>
-      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に届く0.8秒前から（判定枠が緑になります）。その間に OKライン 以上のポーズを0.25秒キープできれば OK、キープ中ずっと PERFECTライン 以上なら PERFECT。届くまでに決まらなければ BAD です。</li>
-      <li>腕・脚の8部位は、角度のずれが12°以内で満点、50°で0点です。1か所でも約35°以上ずれていると成立しません。</li>
+      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に届く少し前から（判定枠が緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK、キープ中ずっと PERFECTライン 以上なら PERFECT。届くまでに決まらなければ BAD です。</li>
+      <li>腕・脚の8部位の向きをお手本と比べます。1曲目：12°以内で満点・50°で0点、1か所でも約35°ずれたら不成立、キープ0.25秒、受付0.8秒前から、OKライン75%。2曲目（ゆるめ）：18°以内で満点・65°で0点、1か所のずれは約55°まで許す、キープ0.15秒、受付1.0秒前から、OKライン60%。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
       <li>PERFECT と OK でボスにダメージ。連続で決めるとコンボボーナスでスコアが伸びます。</li>
@@ -161,6 +161,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
 const SONGS = [
   {
     id: "song1", title: "1曲目 ウォームアップ", sub: "約20秒 ・ BPM120", level: 1, style: "pop",
+    judge: { within: 12, zero: 50, limbMin: 0.4, okLine: 75, hold: 0.25, accept: 0.8 },
     bpm: 120, offset: 0, endBeat: 44,
     notes: [
       { beat: 8,  pose: "banzai" }, { beat: 12, pose: "tpose" }, { beat: 16, pose: "attention" }, { beat: 18, pose: "rightUp" },
@@ -172,6 +173,8 @@ const SONGS = [
   {
     // 2曲目：運動系の速いビート（BPM132・約40秒）。棒立ちなし、片足上げ・しゃがむ・大の字などを追加し、1曲目のポーズも混ぜる
     id: "song2", title: "2曲目 ブートダンス", sub: "約40秒 ・ BPM132", level: 2, style: "drill",
+    // むずかしいポーズが多いので判定はゆるめ（1か所のずれは約55°まで許す・キープ0.15秒・受付1.0秒前から）
+    judge: { within: 18, zero: 65, limbMin: 0.2, okLine: 60, hold: 0.15, accept: 1.0 },
     bpm: 132, offset: 0, endBeat: 88,
     notes: [
       { beat: 8,  pose: "banzai" },
@@ -234,7 +237,9 @@ const LIMBS = [
   { key: "LTH", a: "LH", b: "LK" }, { key: "LSH", a: "LK", b: "LA" },
   { key: "RTH", a: "RH", b: "RK" }, { key: "RSH", a: "RK", b: "RA" },
 ];
-const PERFECT_WITHIN = 12, ZERO_BEYOND = 50, LIMB_MIN = 0.4, MIN_VISIBILITY = 0.5;
+// 判定の数値は曲ごと（SONGS の judge）に決める。applyJudge() で切り替え
+let PERFECT_WITHIN = 12, ZERO_BEYOND = 50, LIMB_MIN = 0.4;
+const MIN_VISIBILITY = 0.5;
 const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 };
 
 // ---------- ゲームの数値 ----------
@@ -242,8 +247,8 @@ const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まる
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
 const APPROACH = 2.0;        // ノーツが現れてから判定枠に届くまで（秒）
 const GRACE = 0.15;          // 判定枠に届いてからこの秒数までに決まらなければ BAD
-const HOLD = 0.25;           // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
-const ACCEPT = 0.8;          // 判定枠に届く何秒前から受け付けるか（カードが見えてすぐには決まらない）
+let HOLD = 0.25;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
+let ACCEPT = 0.8;            // 判定枠に届く何秒前から受け付けるか（カードが見えてすぐには決まらない）
 const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
@@ -284,7 +289,13 @@ function renderSongs() {
   }
   $("songName").textContent = songBuffer ? `曲ファイル差し替え中（BPM ${SONG_BPM()}）` : `「${SONG.title}」をえらんでいます`;
 }
+function applyJudge(sg) {
+  const j = sg.judge;
+  PERFECT_WITHIN = j.within; ZERO_BEYOND = j.zero; LIMB_MIN = j.limbMin; HOLD = j.hold; ACCEPT = j.accept;
+  $("thr").value = j.okLine; $("thr").dispatchEvent(new Event("input"));
+}
 function selectSong(sg) {
+  applyJudge(sg);
   SONG = sg; songBuffer = null; $("bpm").value = sg.bpm; $("offset").value = sg.offset;
   renderSongs(); setStatus(`「${sg.title}」：下のボタンでスタート`);
 }
@@ -892,7 +903,7 @@ $("btnResetSong").addEventListener("click", () => { songBuffer = null; $("bpm").
 
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
-renderSongs(); drawAttract();
+applyJudge(SONG); renderSongs(); drawAttract();
 try {
   const base = new URL("./lib/", location.href).href;
   const { FilesetResolver, PoseLandmarker } = await import(base + "vision_bundle.mjs");
