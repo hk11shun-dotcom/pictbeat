@@ -276,8 +276,8 @@ const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 60
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
 const W = 720, H = 1280;
 // ノーツのレーンを大きく、カメラは下半分（shun依頼）
-const LANE = { y: 150, h: 484 }, JUDGE_X = 152, CARD = { w: 270, h: 440 };
-const CAM = { x: 0, y: 640, w: 720, h: 640 };
+const LANE = { y: 150, h: 800 }, JUDGE_X = 158, CARD = { w: 280, h: 680 };
+const CAM = { x: 0, y: 960, w: 720, h: 320 };
 const GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }; // お手本を描く範囲（カメラ枠内の座標）
 const ENEMY = { x: 80, y: 80, r: 50 };
 const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
@@ -910,15 +910,15 @@ function drawLane(t) {
     const cy = LANE.y + LANE.h / 2;
     g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
     roundRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 14); g.fillStyle = col; g.fill();
-    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 4, w: CARD.w - 8, h: CARD.h - 56 }, "#1a1400", 0.19);
+    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 4, w: CARD.w - 8, h: CARD.h - 64 }, "#1a1400", 0.19);
     // 3連続・4連続のカードには「3連 1/3」の札をつける
     if (n.run >= 3 && !n.grade) {
       roundRect(-CARD.w / 2 + 6, -CARD.h / 2 + 6, 104, 38, 10); g.fillStyle = n.run >= 4 ? "#ff4fa3" : "#7fe7ff"; g.fill();
       g.fillStyle = "#0d1124"; g.font = FONT(22); g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(`${n.run}連 ${n.runIdx}/${n.run}`, -CARD.w / 2 + 58, -CARD.h / 2 + 26);
     }
-    g.fillStyle = "#1a1400"; g.font = FONT(30); g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 26);
+    g.fillStyle = "#1a1400"; g.font = FONT(34); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 30);
     g.restore();
   }
 }
@@ -942,7 +942,7 @@ function drawFx(t) {
     if (f.kind === "level" && k >= 0 && k < 1.5 && G.overT == null) {
       g.save(); g.globalAlpha = k < 1.1 ? 1 : 1 - (k - 1.1) / 0.4;
       const s = k < 0.12 ? 0.6 + k / 0.12 * 0.4 : 1;
-      g.translate(W / 2, CAM.y + 120); g.scale(s, s);
+      g.translate(W / 2, CAM.y + 80); g.scale(s, s);
       g.font = FONT(58); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = "#ffd23f"; g.fillText(f.text, 0, 0);
       g.font = FONT(32); g.lineWidth = 7; g.strokeText(f.sub, 0, 56); g.fillStyle = "#7fe7ff"; g.fillText(f.sub, 0, 56);
@@ -963,8 +963,8 @@ function drawFx(t) {
     g.save(); g.globalAlpha = Math.max(0, Math.min(1, k / 0.3));
     g.fillStyle = "rgba(13,17,36,.55)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
     g.font = FONT(80); g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, CAM.y + CAM.h * 0.4);
-    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, CAM.y + CAM.h * 0.4); g.restore();
+    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, LANE.y + LANE.h * 0.45);
+    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, LANE.y + LANE.h * 0.45); g.restore();
   }
   if (G.defeatT != null && t - G.defeatT < 1.6) {
     const k = t - G.defeatT;
@@ -1046,14 +1046,14 @@ function frame() {
   // 開始前の案内とカウント
   if (G.phase === "position") {
     const hold = G.okSince == null ? 0 : Math.min(1, (actx.currentTime - G.okSince) / POS_HOLD);
-    centerText("白い人型に重なろう", 46, CAM.y + 70, "#eef2fb", pos.msg);
+    centerText("白い人型に重なろう", 50, LANE.y + LANE.h * 0.4, "#eef2fb", pos.msg);
     g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
     g.fillText("画面をタップすると、このまま始めます", W / 2, H - 40);
     if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    centerText(String(Math.ceil(-t)), 120, CAM.y + CAM.h * 0.4, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
-  } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + CAM.h * 0.4, "#eef2fb");
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + CAM.h * 0.4, "#ffd23f"); }
+    centerText(String(Math.ceil(-t)), 120, LANE.y + LANE.h * 0.45, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
+  } else if (t < 4 * G.spb) centerText("READY", 90, LANE.y + LANE.h * 0.45, "#eef2fb");
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, LANE.y + LANE.h * 0.45, "#ffd23f"); }
   // 進行バー
   if (Number.isFinite(G.endTime)) {
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
