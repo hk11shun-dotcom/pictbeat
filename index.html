@@ -111,7 +111,7 @@ const SLOTS = [
   { title: "限界チャレンジ！", sub: "①限界！たのしくポーズ", href: "pictbeat.html#endless", pose: "star", art: "genkai", cls: "genkai",
     bestKey: "pictgate.best.endless1",
     catch: "ライフが尽きるまでポーズ！",
-    desc: "①限界！たのしくポーズ：ハート5個がなくなるまで、ポーズを決めつづけてスコアを競う。20秒で☆2、40秒からは10秒ごとにだんだん速くなる。10コンボごとに得点×1.2。（②は準備中）" },
+    desc: "①限界！たのしくポーズ：ハート3個がなくなるまで、ポーズを決めつづけてスコアを競う。20秒で☆2、40秒からは10秒ごとにだんだん速くなる。10コンボごとに基礎点アップ。（②は準備中）" },
   null, null, null, null,
 ];
 function loadBest(key) { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } }
@@ -192,10 +192,10 @@ const ARTS = {
     // 決まった！の表示
     if ((t % gap) < 0.35) { c.font = FONT(44); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = "#0b0f1d"; c.strokeText("OK!", jx + 150, 175); c.fillStyle = "#3ddc97"; c.fillText("OK!", jx + 150, 175); c.textAlign = "left"; }
   },
-  // ハート5個とスピードアップ、どんどん速く流れるカード
+  // ハート3個とスピードアップ、どんどん速く流れるカード
   genkai(c, W, H, t) {
     c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
-    const cyc = t % 10, lives = 5 - Math.min(4, Math.floor(cyc / 2));
+    const cyc = t % 10, lives = 3 - Math.min(2, Math.floor(cyc / 3.4));
     const heart = (x, y, s, on) => {
       c.save(); c.translate(x, y); c.scale(s, s); c.beginPath(); c.moveTo(0, .35);
       c.bezierCurveTo(-.1, .25, -.5, .05, -.5, -.2); c.bezierCurveTo(-.5, -.45, -.2, -.55, 0, -.3);
@@ -203,7 +203,7 @@ const ARTS = {
       if (on) { c.fillStyle = "#ff5d6c"; c.fill(); } else { c.lineWidth = .07; c.strokeStyle = "#4a5583"; c.stroke(); }
       c.restore();
     };
-    for (let i = 0; i < 5; i++) heart(46 + i * 52, 58, 46, i < lives);
+    for (let i = 0; i < 3; i++) heart(46 + i * 52, 58, 46, i < lives);
     const bpm = 120 + Math.floor(cyc / 2) * 12;
     c.fillStyle = "#7fe7ff"; c.font = FONT(26); c.textAlign = "right"; c.textBaseline = "alphabetic"; c.fillText(`BPM ${bpm}`, W - 24, 70); c.textAlign = "left";
     c.fillStyle = "#161c36"; c.fillRect(0, 120, W, 220);
