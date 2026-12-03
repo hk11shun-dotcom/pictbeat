@@ -704,8 +704,13 @@ function judge(n, grade, t) {
       setTimeout(() => {
         if (!game || game !== G) return;
         const st = songTime();
+        const before = G.hp;
         G.hp = Math.max(0, G.hp - dmg); G.hitT = st;
         G.fx.push({ kind: "dmg", t: st, value: dmg, grade });
+        // PERFECT のときは体力ゲージの減ったところに黄色い衝撃
+        if (grade === "PERFECT") G.fx.push({ kind: "impact", t: st, x: 160 + 540 * G.hp / BOSS_HP, y: 42 });
+        // 体力が赤（残り10%以下）になった瞬間に「ラストスパート！」
+        if (G.hp > 0 && before / BOSS_HP > 0.1 && G.hp / BOSS_HP <= 0.1) G.fx.push({ kind: "spurt", t: st });
         if (G.hp === 0 && G.defeatT == null) G.defeatT = st;
       }, 220);
     }
@@ -1000,6 +1005,22 @@ function drawFx(t) {
       g.fillStyle = COLORS[f.grade];
       for (let i = 0; i < 5; i++) { g.globalAlpha = 1 - i * 0.18; g.beginPath(); g.arc(x - (ex - sx) * i * 0.04, y - (ey - sy) * i * 0.04, 16 - i * 2, 0, Math.PI * 2); g.fill(); }
       g.globalAlpha = 1;
+    }
+    if (f.kind === "impact" && k >= 0 && k < 0.35) {
+      // ギザギザの黄色い衝撃（広がりながら消える）＋白いフラッシュ
+      const p = k / 0.35, R = 34 + p * 60, r = R * 0.45, n = 10;
+      g.save(); g.globalAlpha = 1 - p * p; g.globalCompositeOperation = "lighter"; g.translate(f.x, f.y); g.rotate(p * 0.6);
+      g.beginPath();
+      for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, rr = i % 2 ? r : R; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      g.closePath(); g.fillStyle = "#ffd23f"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#ff9f1a"; g.stroke();
+      g.beginPath(); g.arc(0, 0, r * 0.8 * (1 - p), 0, Math.PI * 2); g.fillStyle = "#ffffff"; g.fill();
+      g.restore();
+    }
+    if (f.kind === "spurt" && k >= 0 && k < 0.3) {
+      // 「白い人型に重なろう」と同じ位置に0.3秒だけ
+      const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1;
+      g.save(); g.translate(W / 2, LANE.y + LANE.h * 0.4); g.scale(s, s); g.translate(-W / 2, -(LANE.y + LANE.h * 0.4));
+      centerText("ラストスパート！", 72, LANE.y + LANE.h * 0.4, "#ff3b3b"); g.restore();
     }
     if (f.kind === "dmg" && k < 0.8) {
       g.globalAlpha = 1 - k / 0.8; g.fillStyle = "#ffffff"; g.font = FONT(34); g.textAlign = "center"; g.textBaseline = "middle";
