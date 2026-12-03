@@ -57,6 +57,7 @@ h1 span { color: var(--accent); }
 .song .stars { grid-row: 1 / span 2; grid-column: 2; color: var(--accent); letter-spacing: .1em; }
 .logo span { color: var(--accent); }
 .songname { font-weight: 700; color: var(--muted); font-size: .9rem; letter-spacing: .06em; }
+.notice { margin: 0; font-size: .85rem; font-weight: 700; color: #1a1400; background: var(--accent); border-radius: 10px; padding: 6px 12px; max-width: 34ch; }
 .howto { font-size: .9rem; max-width: 30ch; color: var(--fg); }
 .result-title { font-family: var(--font-display); font-size: clamp(2.2rem, 12vw, 3.4rem); line-height: 1; }
 .result-title.win { color: var(--accent); } .result-title.lose { color: var(--muted); }
@@ -104,6 +105,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
       <div class="logo small" id="pickLogo">曲を<span>えらぶ</span></div>
       <ul class="songs" id="songList" aria-label="曲の一覧"></ul>
       <div class="songname" id="songName"></div>
+      <p class="notice">※ロングスカートなどの関節が見えづらい服装では正しく測定できません。</p>
       <p class="howto" id="howto">右から流れてくるポーズが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
@@ -273,8 +275,9 @@ const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 60
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
 const W = 720, H = 1280;
-const LANE = { y: 150, h: 300 }, JUDGE_X = 136, CARD = { w: 228, h: 276 };
-const CAM = { x: 0, y: 456, w: 720, h: 816 };
+// ノーツのレーンを大きく、カメラは下半分（shun依頼）
+const LANE = { y: 150, h: 484 }, JUDGE_X = 152, CARD = { w: 270, h: 440 };
+const CAM = { x: 0, y: 640, w: 720, h: 640 };
 const GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }; // お手本を描く範囲（カメラ枠内の座標）
 const ENEMY = { x: 80, y: 80, r: 50 };
 const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
@@ -402,7 +405,7 @@ function demoJoints(t) {
     let d = ((next ? next[key] : prev[key]) - prev[key]) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
     ang[key] = prev[key] + d * k + Math.sin(t * 3 + key.length * 1.7 + key.charCodeAt(1)) * 4;
   }
-  const S = 250, cx = W / 2, top = CAM.y + 180 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
+  const S = CAM.h * 0.3, cx = W / 2, top = CAM.y + CAM.h * 0.2 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
   const T = (x, y) => ({ x: cx + x * S, y: top + y * S });
   const dir = (deg, len, p) => ({ x: p.x + Math.cos(deg * Math.PI / 180) * len * S, y: p.y - Math.sin(deg * Math.PI / 180) * len * S });
   const J = { nose: T(0, -0.25), LS: T(-0.16, 0.1), RS: T(0.16, 0.1), LH: T(-0.1, 1.0), RH: T(0.1, 1.0) };
@@ -515,6 +518,8 @@ function newGame(m) {
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
   curJudge = null; if (SONG.endless) useJudge(SONGS[0].judge);
+  // カードが重ならないよう、BPM120より速い曲はノーツの流れも速くする
+  APPROACH = 2.0 * Math.min(1, 120 / (SONG.endless ? ENDLESS_RULE.bpm1 : SONG_BPM()));
   if (game.phase === "play") beginSong(game);
   $("titlePanel").hidden = true; $("resultPanel").hidden = true;
   $("controls").hidden = true;
@@ -905,15 +910,15 @@ function drawLane(t) {
     const cy = LANE.y + LANE.h / 2;
     g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
     roundRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 14); g.fillStyle = col; g.fill();
-    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 2, w: CARD.w - 8, h: CARD.h - 40 }, "#1a1400", 0.19);
+    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 4, w: CARD.w - 8, h: CARD.h - 56 }, "#1a1400", 0.19);
     // 3連続・4連続のカードには「3連 1/3」の札をつける
     if (n.run >= 3 && !n.grade) {
       roundRect(-CARD.w / 2 + 6, -CARD.h / 2 + 6, 104, 38, 10); g.fillStyle = n.run >= 4 ? "#ff4fa3" : "#7fe7ff"; g.fill();
       g.fillStyle = "#0d1124"; g.font = FONT(22); g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(`${n.run}連 ${n.runIdx}/${n.run}`, -CARD.w / 2 + 58, -CARD.h / 2 + 26);
     }
-    g.fillStyle = "#1a1400"; g.font = FONT(24); g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 22);
+    g.fillStyle = "#1a1400"; g.font = FONT(30); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 26);
     g.restore();
   }
 }
@@ -958,8 +963,8 @@ function drawFx(t) {
     g.save(); g.globalAlpha = Math.max(0, Math.min(1, k / 0.3));
     g.fillStyle = "rgba(13,17,36,.55)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
     g.font = FONT(80); g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, CAM.y + 300);
-    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, CAM.y + 300); g.restore();
+    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, CAM.y + CAM.h * 0.4);
+    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, CAM.y + CAM.h * 0.4); g.restore();
   }
   if (G.defeatT != null && t - G.defeatT < 1.6) {
     const k = t - G.defeatT;
@@ -984,7 +989,7 @@ function frame() {
   if (SONG.endless && G.t0 != null && !G.finished) {
     extendEndless(G, t);
     let cur = null; for (let i = G.beats.length - 1; i >= 0; i--) if (G.beats[i].time <= Math.max(0, t)) { cur = G.beats[i]; break; }
-    APPROACH = 2.0 * Math.min(1, ENDLESS_RULE.bpm2 / (cur ? cur.bpm : ENDLESS_RULE.bpm1));
+    APPROACH = 2.0 * Math.min(1, 120 / (cur ? cur.bpm : ENDLESS_RULE.bpm1));
   }
 
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
@@ -1046,9 +1051,9 @@ function frame() {
     g.fillText("画面をタップすると、このまま始めます", W / 2, H - 40);
     if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
-  } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + 260, "#eef2fb");
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + 260, "#ffd23f"); }
+    centerText(String(Math.ceil(-t)), 120, CAM.y + CAM.h * 0.4, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
+  } else if (t < 4 * G.spb) centerText("READY", 90, CAM.y + CAM.h * 0.4, "#eef2fb");
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, CAM.y + CAM.h * 0.4, "#ffd23f"); }
   // 進行バー
   if (Number.isFinite(G.endTime)) {
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
