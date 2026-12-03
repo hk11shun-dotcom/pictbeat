@@ -46,6 +46,14 @@ h1 span { color: var(--accent); }
   gap: 10px; text-align: center; padding: 24px; background: rgba(13,17,36,.82);
 }
 .logo { font-family: var(--font-display); font-size: clamp(2rem, 11vw, 3.2rem); line-height: 1.05; }
+.logo.small { font-size: clamp(1.6rem, 8vw, 2.4rem); }
+.songs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.song { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; text-align: left;
+  background: var(--panel); color: var(--fg); border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; cursor: pointer; font: inherit; }
+.song[aria-pressed="true"] { border-color: var(--accent); background: #26240f; }
+.song b { font-family: var(--font-display); font-weight: 400; font-size: 1.05rem; }
+.song small { grid-column: 1; color: var(--muted); font-size: .8rem; }
+.song .stars { grid-row: 1 / span 2; grid-column: 2; color: var(--accent); letter-spacing: .1em; }
 .logo span { color: var(--accent); }
 .songname { font-weight: 700; color: var(--muted); font-size: .9rem; letter-spacing: .06em; }
 .howto { font-size: .9rem; max-width: 30ch; color: var(--fg); }
@@ -85,15 +93,16 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
   <header>
     <a class="menulink" href="index.html#menu">← メニュー</a>
     <h1>ピクト<span>ビート</span></h1>
-    <div class="tag">1曲目 ・ 約20秒 ・ ポーズでボスを倒せ</div>
+    <div class="tag">たのしくポーズ ・ 全2曲</div>
   </header>
 
   <div class="stage" id="stage">
     <canvas id="game" width="720" height="1280" aria-label="ゲーム画面"></canvas>
     <div class="panelover" id="titlePanel">
-      <div class="logo">ピクト<span>ビート</span></div>
-      <div class="songname" id="songName">1曲目</div>
-      <p class="howto">右から流れてくるピクトグラムが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
+      <div class="logo small">曲を<span>えらぶ</span></div>
+      <ul class="songs" id="songList" aria-label="曲の一覧"></ul>
+      <div class="songname" id="songName"></div>
+      <p class="howto">右から流れてくるポーズが左の枠に届くまでに、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
   </div>
@@ -147,31 +156,54 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
 //   offset : 曲ファイルの何秒目を「0拍目」とするか（仮BGMは0）
 //   notes  : beat = 何拍目にポーズを決めるか、pose = POSES のキー
 //   endBeat: この拍で曲（ゲーム）を終える
-// 仮BGMは BPM120 なので 1拍 = 0.5秒。0〜7拍目はイントロ（準備とカウント）。
+// 0〜7拍目はイントロ（準備とカウント）。曲を足すときは SONGS に1つ追加する。
 // =====================================================================
-const SONG = {
-  title: "1曲目（仮BGM・BPM120）",
-  bpm: 120,
-  offset: 0,
-  endBeat: 44,
-  notes: [
-    { beat: 8,  pose: "banzai" },
-    { beat: 12, pose: "tpose" },
-    { beat: 16, pose: "attention" },
-    { beat: 18, pose: "rightUp" },
-    { beat: 20, pose: "attention" },
-    { beat: 22, pose: "leftUp" },
-    { beat: 24, pose: "tpose" },
-    { beat: 26, pose: "banzai" },
-    { beat: 28, pose: "rightUp" },
-    { beat: 30, pose: "leftUp" },
-    { beat: 32, pose: "rightUp" },
-    { beat: 34, pose: "leftUp" },
-    { beat: 36, pose: "tpose" },
-    { beat: 38, pose: "attention" },
-    { beat: 40, pose: "banzai" },
-  ],
-};
+const SONGS = [
+  {
+    id: "song1", title: "1曲目 ウォームアップ", sub: "約20秒 ・ BPM120", level: 1, style: "pop",
+    bpm: 120, offset: 0, endBeat: 44,
+    notes: [
+      { beat: 8,  pose: "banzai" }, { beat: 12, pose: "tpose" }, { beat: 16, pose: "attention" }, { beat: 18, pose: "rightUp" },
+      { beat: 20, pose: "attention" }, { beat: 22, pose: "leftUp" }, { beat: 24, pose: "tpose" }, { beat: 26, pose: "banzai" },
+      { beat: 28, pose: "rightUp" }, { beat: 30, pose: "leftUp" }, { beat: 32, pose: "rightUp" }, { beat: 34, pose: "leftUp" },
+      { beat: 36, pose: "tpose" }, { beat: 38, pose: "attention" }, { beat: 40, pose: "banzai" },
+    ],
+  },
+  {
+    // 2曲目：運動系の速いビート（BPM132・約40秒）。棒立ちなし、片足上げ・しゃがむ・大の字などを追加し、1曲目のポーズも混ぜる
+    id: "song2", title: "2曲目 ブートダンス", sub: "約40秒 ・ BPM132", level: 2, style: "drill",
+    bpm: 132, offset: 0, endBeat: 88,
+    notes: [
+      { beat: 8,  pose: "banzai" },
+      { beat: 12, pose: "star" },
+      { beat: 16, pose: "tpose" },
+      { beat: 20, pose: "squat" },
+      { beat: 24, pose: "crossR" },
+      { beat: 28, pose: "crossL" },
+      { beat: 32, pose: "legR" },
+      { beat: 36, pose: "legL" },
+      { beat: 40, pose: "star" },
+      { beat: 42, pose: "squat" },
+      { beat: 44, pose: "star" },
+      { beat: 46, pose: "squat" },
+      { beat: 48, pose: "diagR" },
+      { beat: 50, pose: "diagL" },
+      { beat: 52, pose: "rightUp" },
+      { beat: 54, pose: "leftUp" },
+      { beat: 56, pose: "crossR" },
+      { beat: 60, pose: "crossL" },
+      { beat: 64, pose: "legR" },
+      { beat: 68, pose: "legL" },
+      { beat: 72, pose: "banzai" },
+      { beat: 74, pose: "squat" },
+      { beat: 76, pose: "tpose" },
+      { beat: 78, pose: "crossR" },
+      { beat: 80, pose: "crossL" },
+      { beat: 84, pose: "star" },
+    ],
+  },
+];
+let SONG = SONGS[0];
 
 // ---------- ポーズ（角度は画面上の向き。0°=右、90°=上、-90°=下、180°=左。L/R は画面の左右） ----------
 const LEGS = { LTH: -97, LSH: -92, RTH: -83, RSH: -88 };
@@ -181,7 +213,21 @@ const POSES = {
   attention: { name: "気をつけ",       angles: { LUA: -100, LFA: -95, RUA: -80, RFA: -85, LTH: -93, LSH: -91, RTH: -87, RSH: -89 } },
   rightUp:   { name: "右手を上げる",   angles: { LUA: -100, LFA: -95, RUA: 70, RFA: 80, ...LEGS } },
   leftUp:    { name: "左手を上げる",   angles: { LUA: 110, LFA: 100, RUA: -80, RFA: -85, ...LEGS } },
+  // ---- 2曲目から（棒立ちなし・むずかしめ）----
+  crossR:    { name: "右手で左ひざ",   angles: { LUA: 150, LFA: 140, RUA: -140, RFA: -160, LTH: -150, LSH: -100, RTH: -88, RSH: -90 } },
+  squat:     { name: "しゃがむ",       angles: { LUA: -130, LFA: -95, RUA: -50, RFA: -85, LTH: -155, LSH: -95, RTH: -25, RSH: -85 } },
+  star:      { name: "大の字",         angles: { LUA: 140, LFA: 140, RUA: 40, RFA: 40, LTH: -120, LSH: -120, RTH: -60, RSH: -60 } },
+  legR:      { name: "右足を横に",     angles: { LUA: 180, LFA: 180, RUA: 0, RFA: 0, LTH: -95, LSH: -92, RTH: -25, RSH: -30 } },
+  diagR:     { name: "ななめライン",   angles: { LUA: -135, LFA: -135, RUA: 45, RFA: 45, LTH: -110, LSH: -100, RTH: -70, RSH: -80 } },
 };
+// 左右反転したポーズ（右手で左ひざ ⇔ 左手で右ひざ など）
+function mirrorAngles(a) {
+  const m = (x) => { let v = 180 - x; if (v > 180) v -= 360; if (v <= -180) v += 360; return v; };
+  return { LUA: m(a.RUA), LFA: m(a.RFA), RUA: m(a.LUA), RFA: m(a.LFA), LTH: m(a.RTH), LSH: m(a.RSH), RTH: m(a.LTH), RSH: m(a.LSH) };
+}
+POSES.crossL = { name: "左手で右ひざ", angles: mirrorAngles(POSES.crossR.angles) };
+POSES.legL = { name: "左足を横に", angles: mirrorAngles(POSES.legR.angles) };
+POSES.diagL = { name: "ななめライン", angles: mirrorAngles(POSES.diagR.angles) };
 const LIMBS = [
   { key: "LUA", a: "LS", b: "LE" }, { key: "LFA", a: "LE", b: "LW" },
   { key: "RUA", a: "RS", b: "RE" }, { key: "RFA", a: "RE", b: "RW" },
@@ -224,7 +270,24 @@ let game = null, joints = null, rafOn = false;
 let wakeLock = null;
 
 function setStatus(t, err = false) { $("status").textContent = t; $("status").classList.toggle("err", err); }
-$("songName").textContent = SONG.title;
+function renderSongs() {
+  const ul = $("songList"); ul.textContent = "";
+  for (const sg of SONGS) {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button"; b.className = "song"; b.setAttribute("aria-pressed", String(sg === SONG));
+    const t = document.createElement("b"); t.textContent = sg.title;
+    const st = document.createElement("span"); st.className = "stars"; st.textContent = "★".repeat(sg.level) + "☆".repeat(3 - sg.level);
+    const sub = document.createElement("small"); sub.textContent = `${sg.sub} ・ ポーズ${sg.notes.length}回`;
+    b.append(t, st, sub);
+    b.addEventListener("click", () => selectSong(sg));
+    li.appendChild(b); ul.appendChild(li);
+  }
+  $("songName").textContent = songBuffer ? `曲ファイル差し替え中（BPM ${SONG_BPM()}）` : `「${SONG.title}」をえらんでいます`;
+}
+function selectSong(sg) {
+  SONG = sg; songBuffer = null; $("bpm").value = sg.bpm; $("offset").value = sg.offset;
+  renderSongs(); setStatus(`「${sg.title}」：下のボタンでスタート`);
+}
 
 // ---------- 角度と一致度（前回の検証と同じ） ----------
 const angleDeg = (p, q) => Math.atan2(-(q.y - p.y), q.x - p.x) * 180 / Math.PI;
@@ -343,6 +406,30 @@ function scheduleTempBgm(out, t0, bpm, beats) {
     if (inBar === 0) for (const f of chords[bar % 4]) tone(out, t, "triangle", f, 0.06, spb * 1.6);
   }
 }
+// 2曲目用：運動を思わせる、行進っぽいスネアと4つ打ちの速いビート
+function scheduleDrillBgm(out, t0, bpm, beats) {
+  const spb = 60 / bpm;
+  const roots = [82.41, 82.41, 98, 110, 82.41, 82.41, 123.47, 110]; // E E G A E E B A
+  for (let b = 0; b < beats; b++) {
+    const t = t0 + b * spb, bar = Math.floor(b / 4), inBar = b % 4;
+    kick(out, t);
+    if (b >= 4 && b < 8) tone(out, t, "square", inBar === 0 ? 1320 : 990, 0.12, 0.08); // カウント
+    if (b < 4) { noise(out, t + spb / 2, "highpass", 7000, 0.2, 0.05); continue; }
+    // 行進スネア：2・4拍に強く、16分で細かく
+    if (inBar % 2 === 1) noise(out, t, "bandpass", 1900, 0.55, 0.13);
+    for (const q of [0.25, 0.5, 0.75]) noise(out, t + spb * q, "bandpass", 2600, q === 0.5 ? 0.16 : 0.08, 0.05);
+    if (b < 8) continue;
+    // 8小節ごとの終わりにスネアのロール
+    if (bar % 8 === 7 && inBar >= 2) for (let k = 0; k < 8; k++) noise(out, t + spb * k / 8, "bandpass", 2200, 0.18 + k * 0.03, 0.05);
+    // ベース：8分で刻む
+    const r = roots[bar % 8];
+    tone(out, t, "sawtooth", r, 0.2, spb * 0.4, 600);
+    tone(out, t + spb / 2, "sawtooth", r * 2, 0.16, spb * 0.35, 800);
+    // 小節頭にブラス風の和音、16拍ごとにホイッスル
+    if (inBar === 0) for (const f of [r * 4, r * 5, r * 6]) tone(out, t, "sawtooth", f, 0.035, spb * 0.5, 2200);
+    if (b % 16 === 8) { tone(out, t, "sine", 2400, 0.12, 0.12); tone(out, t + 0.16, "sine", 2400, 0.12, 0.2); }
+  }
+}
 function sfx(kind) {
   if (!actx || !game) return;
   const t = actx.currentTime + 0.01, out = game.bus;
@@ -380,7 +467,7 @@ function beginSong(G) {
     const src = actx.createBufferSource(); src.buffer = songBuffer; src.connect(G.bus);
     const startAt = G.t0 - offset;
     if (startAt >= now) src.start(startAt); else src.start(now, now - startAt);
-  } else scheduleTempBgm(G.bus, G.t0, SONG_BPM(), SONG.endBeat);
+  } else (SONG.style === "drill" ? scheduleDrillBgm : scheduleTempBgm)(G.bus, G.t0, SONG_BPM(), SONG.endBeat);
   tone(G.bus, now + 0.01, "sine", 880, 0.25, 0.12); tone(G.bus, now + 0.12, "sine", 1320, 0.25, 0.2);
 }
 // 立ち位置チェック：お手本（気をつけ）のシルエットと、自分の体の大きさ・位置を比べる
@@ -467,7 +554,9 @@ function finish() {
   again.addEventListener("click", () => newGame(mode));
   const back = el("button", null, "メニューへ"); back.type = "button";
   back.addEventListener("click", () => { location.href = "index.html#menu"; });
-  const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
+  const pick = el("button", null, "曲をえらぶ"); pick.type = "button";
+  pick.addEventListener("click", () => { p.hidden = true; $("titlePanel").hidden = false; $("controls").hidden = false; game = null; renderSongs(); });
+  const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, pick, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; } }, 1300);
 }
@@ -719,9 +808,9 @@ function startLoop() { if (!rafOn) { rafOn = true; requestAnimationFrame(frame);
 // タイトル画面の背景（ノーツの見本）
 function drawAttract() {
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
-  const keys = Object.keys(POSES);
+  const keys = ["banzai", "star", "crossR", "squat", "legL"];
   keys.forEach((k, i) => {
-    const x = 70 + i * 150, y = 980;
+    const x = 70 + i * 150, y = 1150;
     roundRect(x - 65, y - 85, 130, 170, 14); g.fillStyle = "rgba(255,210,63,.9)"; g.fill();
     drawPictogram(g, POSES[k].angles, { x: x - 58, y: y - 80, w: 116, h: 160 }, "#1a1400");
   });
@@ -799,11 +888,11 @@ $("songInput").addEventListener("change", async (ev) => {
     setStatus(`曲を「${f.name}」に差し替えました（${songBuffer.duration.toFixed(1)}秒）。BPMと0拍目の位置を曲に合わせてください。`);
   } catch { setStatus("この曲ファイルは読み込めませんでした。mp3 か m4a で試してください。", true); }
 });
-$("btnResetSong").addEventListener("click", () => { songBuffer = null; $("bpm").value = SONG.bpm; $("offset").value = 0; $("songName").textContent = SONG.title; setStatus("仮BGMに戻しました"); });
+$("btnResetSong").addEventListener("click", () => { songBuffer = null; $("bpm").value = SONG.bpm; $("offset").value = SONG.offset; renderSongs(); setStatus("仮BGMに戻しました"); });
 
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
-drawAttract();
+renderSongs(); drawAttract();
 try {
   const base = new URL("./lib/", location.href).href;
   const { FilesetResolver, PoseLandmarker } = await import(base + "vision_bundle.mjs");
