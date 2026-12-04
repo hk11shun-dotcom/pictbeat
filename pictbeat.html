@@ -224,7 +224,9 @@ const ENDLESS = {
   judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: Infinity, notes: [], charts: { 1: [], 2: [] },
 };
 const ENDLESS_RULE = { phase2: 20, phase3: 40, step: 5, bpm1: 120, bpm2: 132, incFast: 10, inc: 6, maxBpm: Infinity, lives: 3,
-  run3Over: 150, run4Over: 200 };  // BPMがこれを超えると、2拍おきの連続ノーツが3個・4個つづくことがある
+  run3Over: 150, run4Over: 200, hardOver: 180 };  // BPMがこれを超えると、2拍おきの連続ノーツが3個・4個つづくことがある
+// BPM180を超えたら、OKライン（とPERFECTライン）を5%上げる
+const JUDGE_HARD = { ...SONGS[1].judge, okLine: SONGS[1].judge.okLine + 5 };
 const POOL1 = ["banzai", "tpose", "attention", "rightUp", "leftUp"];
 const POOL2 = ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"];
 const IS_ENDLESS = /endless/.test(location.hash);
@@ -706,7 +708,7 @@ function extendEndless(G, t) {
         G.runLeft--;
         G.nextNoteBeat = b + (G.runLeft > 0 ? 2 : 4);
       }
-      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : SONGS[1].judge, run, runIdx });
+      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : 60 / spb > ENDLESS_RULE.hardOver ? JUDGE_HARD : SONGS[1].judge, run, runIdx });
     }
     G.nextBeatTime += spb;
   }
