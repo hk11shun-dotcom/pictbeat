@@ -25,6 +25,11 @@ h1 span { color: var(--accent); }
 .menulink { color: var(--fg); font-weight: 700; text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px; font-size: .85rem; }
 .menulink:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .stage { position: relative; width: min(100%, calc(80svh * 9 / 16)); max-width: 100%; aspect-ratio: 9 / 16; margin: 0 auto; background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+/* 横向き：16:9 の画面。左にボスとステップ、右に大きくカメラ */
+body.land .wrap { max-width: 1100px; }
+body.land .panelover { gap: 4px; padding: 12px 20px; overflow: auto; justify-content: safe center; }
+body.land .logo { font-size: 1.8rem; }
+body.land .stage { width: min(100%, calc(86svh * 16 / 9)); aspect-ratio: 16 / 9; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .panelover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; background: rgba(13,17,36,.84); }
 .logo { font-family: var(--font-display); font-size: clamp(1.8rem, 9vw, 2.6rem); line-height: 1.1; }
@@ -117,16 +122,30 @@ const TOLS = [
 ];
 let TOL = TOLS[1];
 const BEST_KEY = "pictgate.best.burpee";
-const W = 720, H = 1280;
-const HUD_H = 144, CARDS = { y: 150, h: 300 }, CAM = { x: 0, y: 456, w: 720, h: 824 };
-const GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 };
+// 画面の配置。縦向きは 720×1280（上にボスとステップ、下にカメラ）。
+// 横向きは 1280×720（左上にボスとステップを PS 倍で縮めて置き、右に大きくカメラ）
+const PW = 720;                                   // ボスとステップの欄の幅（縮める前）
+const HUD_H = 144, CARDS = { y: 150, h: 300 };
+let LAND = false, W = 720, H = 1280, PS = 1, CAM = { x: 0, y: 456, w: 720, h: 824 }, GUIDE_BOX = null;
+const LAYOUT_LAND = { W: 1280, H: 720, PS: 0.62, CAM: { x: 452, y: 0, w: 828, h: 720 } };
+const LAYOUT_PORT = { W: 720, H: 1280, PS: 1, CAM: { x: 0, y: 456, w: 720, h: 824 } };
+const camCX = () => CAM.x + CAM.w / 2;
 const ENEMY = { x: 80, y: 80, r: 50 };
 const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 };
 const ATTENTION = { LUA: -100, LFA: -95, RUA: -80, RFA: -85, LTH: -93, LSH: -91, RTH: -87, RSH: -89 };
 
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
-const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
+const ghost = document.createElement("canvas"); const ghostG = ghost.getContext("2d");
+function applyLayout(land) {
+  const L = land ? LAYOUT_LAND : LAYOUT_PORT;
+  LAND = land; W = L.W; H = L.H; PS = L.PS; CAM = { ...L.CAM };
+  GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 };
+  cv.width = W; cv.height = H; ghost.width = CAM.w; ghost.height = CAM.h;
+  document.body.classList.toggle("land", land);
+}
+const landQuery = window.matchMedia("(orientation: landscape)");
+applyLayout(landQuery.matches);
 const video = document.createElement("video");
 video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", ""); video.setAttribute("muted", "");
 Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
@@ -204,7 +223,7 @@ function stepState(J, base) {
 // ---------- デモ（カメラなし）：約4.5秒で1回のバーピー ----------
 function demoJoints(t) {
   const cyc = 4.5, k = ((t % cyc) + cyc) % cyc;
-  const floor = CAM.y + CAM.h - 60, cx = W / 2, S = 220;
+  const floor = CAM.y + CAM.h - 60, cx = camCX(), S = LAND ? 200 : 220;
   // 立ち姿（気をつけ）
   const stand = (up = 0, arms = 0) => {
     const top = floor - S * 2.25 - up;
@@ -245,14 +264,14 @@ function drawGuideLines(G, t) {
   const B = G.base, dy = B.nose + B.span * TOL.downMin, jy = B.ankle - B.span * TOL.jumpAnkle;
   const label = (text, y, color, big) => {
     g.font = `700 ${big ? 26 : 20}px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom";
-    if (big) { g.lineWidth = 6; g.strokeStyle = "rgba(11,15,29,.85)"; g.strokeText(text, W - 12, y - 6); }
-    g.fillStyle = color; g.fillText(text, W - 12, y - 6);
+    if (big) { g.lineWidth = 6; g.strokeStyle = "rgba(11,15,29,.85)"; g.strokeText(text, CAM.x + CAM.w - 12, y - 6); }
+    g.fillStyle = color; g.fillText(text, CAM.x + CAM.w - 12, y - 6);
   };
   g.save(); g.setLineDash([12, 10]);
   g.lineWidth = cur === "stand" ? 5 : 3; g.strokeStyle = cur === "stand" ? "rgba(127,231,255,.95)" : "rgba(127,231,255,.4)";
-  g.beginPath(); g.moveTo(0, B.nose); g.lineTo(W, B.nose); g.stroke();
+  g.beginPath(); g.moveTo(CAM.x, B.nose); g.lineTo(CAM.x + CAM.w, B.nose); g.stroke();
   g.lineWidth = cur === "down" ? 5 : 3; g.strokeStyle = cur === "down" ? "rgba(61,220,151,.95)" : "rgba(61,220,151,.4)";
-  g.beginPath(); g.moveTo(0, dy); g.lineTo(W, dy); g.stroke();
+  g.beginPath(); g.moveTo(CAM.x, dy); g.lineTo(CAM.x + CAM.w, dy); g.stroke();
   g.restore();
   label("立ったときの頭", B.nose, cur === "stand" ? "#7fe7ff" : "rgba(127,231,255,.6)", cur === "stand");
   label("腕立てはこの線より下に頭", dy, cur === "down" ? "#3ddc97" : "rgba(61,220,151,.6)", cur === "down");
@@ -261,10 +280,10 @@ function drawGuideLines(G, t) {
   const flash = G.jumpT != null && t - G.jumpT < 0.45, on = cur === "jump";
   const pulse = on ? 0.75 + 0.25 * Math.sin(t * 10) : 0.45;
   g.save();
-  if (on || flash) { g.fillStyle = flash ? "rgba(255,210,63,.28)" : "rgba(255,210,63,.10)"; g.fillRect(0, jy, W, Math.max(0, B.ankle - jy) + 30); }
+  if (on || flash) { g.fillStyle = flash ? "rgba(255,210,63,.28)" : "rgba(255,210,63,.10)"; g.fillRect(CAM.x, jy, CAM.w, Math.max(0, B.ankle - jy) + 30); }
   g.globalAlpha = flash ? 1 : pulse; g.lineWidth = flash ? 12 : on ? 8 : 4; g.strokeStyle = flash || over ? "#ffffff" : "#ffd23f";
   if (on || flash) { g.shadowColor = "#ffd23f"; g.shadowBlur = flash ? 30 : 16; }
-  g.beginPath(); g.moveTo(0, jy); g.lineTo(W, jy); g.stroke();
+  g.beginPath(); g.moveTo(CAM.x, jy); g.lineTo(CAM.x + CAM.w, jy); g.stroke();
   g.restore();
   // 足首の位置（線の上ならチェック色）
   if (m && m.ankle != null && (on || flash)) for (const k of ["LA", "RA"]) {
@@ -274,8 +293,8 @@ function drawGuideLines(G, t) {
   }
   g.font = `700 ${on || flash ? 32 : 22}px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "bottom";
   const txt = flash ? "ジャンプ成功！" : on ? "↑ 足首をこの線より上に！" : "ジャンプライン";
-  g.lineWidth = 6; g.strokeStyle = "rgba(11,15,29,.85)"; g.strokeText(txt, 14, jy - 8);
-  g.fillStyle = flash ? "#ffffff" : on ? "#ffd23f" : "rgba(255,210,63,.7)"; g.fillText(txt, 14, jy - 8);
+  g.lineWidth = 6; g.strokeStyle = "rgba(11,15,29,.85)"; g.strokeText(txt, CAM.x + 14, jy - 8);
+  g.fillStyle = flash ? "#ffffff" : on ? "#ffd23f" : "rgba(255,210,63,.7)"; g.fillText(txt, CAM.x + 14, jy - 8);
 }
 function setBase(G, samples) {
   const med = (k) => { const v = samples.map(s => s[k]).filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
@@ -344,8 +363,8 @@ const FONT = (px) => `${px}px "Dela Gothic One", "Hiragino Sans", sans-serif`;
 function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function centerText(text, size, y, color, sub) {
   g.font = FONT(size); g.textAlign = "center"; g.textBaseline = "middle";
-  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, W / 2, y); g.fillStyle = color; g.fillText(text, W / 2, y);
-  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, W / 2, y + size * 0.85); g.fillStyle = "#eef2fb"; g.fillText(sub, W / 2, y + size * 0.85); }
+  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, camCX(), y); g.fillStyle = color; g.fillText(text, camCX(), y);
+  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, camCX(), y + size * 0.85); g.fillStyle = "#eef2fb"; g.fillText(sub, camCX(), y + size * 0.85); }
 }
 function drawPictogram(c, angles, box, color, thick = 0.17) {
   const dir = (deg, len, from) => ({ x: from.x + Math.cos(deg * Math.PI / 180) * len, y: from.y - Math.sin(deg * Math.PI / 180) * len });
@@ -424,7 +443,7 @@ function drawEnemy(t) {
   g.restore();
 }
 function drawHud(G, t) {
-  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, HUD_H);
+  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, HUD_H);
   drawEnemy(t);
   G.hpShown += (G.hp - G.hpShown) * 0.15;
   const bx = 160, by = 30, bw = 540, bh = 24;
@@ -442,8 +461,8 @@ function drawHud(G, t) {
   g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 138);
 }
 function drawCards(G, t) {
-  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, CARDS.y, W, CARDS.h);
-  const cw = 200, ch = 256, gap = 24, x0 = (W - cw * 3 - gap * 2) / 2, cy = CARDS.y + (CARDS.h - ch) / 2;
+  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, CARDS.y, PW, CARDS.h);
+  const cw = 200, ch = 256, gap = 24, x0 = (PW - cw * 3 - gap * 2) / 2, cy = CARDS.y + (CARDS.h - ch) / 2;
   for (let i = 0; i < 3; i++) {
     const x = x0 + i * (cw + gap), cur = G.phase === "play" && G.step === i, done = G.phase === "play" && i < G.step;
     const pulse = cur ? 1 + 0.04 * Math.sin(now() * 8) : 1;
@@ -465,9 +484,10 @@ function drawCards(G, t) {
 const STEP_COLORS = ["#7fe7ff", "#3ddc97", "#ffd23f"];
 function drawFx(G, t) {
   G.fx = G.fx.filter(f => t - f.t < 1.2);
-  const cw = 200, gap = 24, x0 = (W - cw * 3 - gap * 2) / 2;
+  const cw = 200, gap = 24, x0 = (PW - cw * 3 - gap * 2) / 2;
   for (const f of G.fx) {
     const k = t - f.t;
+    g.save(); g.scale(PS, PS);   // ここから3つはボスとステップの欄の中
     if (f.kind === "beam" && k < 0.25) {
       const p = k / 0.25, sx = x0 + f.step * (cw + gap) + cw / 2, sy = CARDS.y + 20, ex = ENEMY.x, ey = ENEMY.y;
       g.fillStyle = STEP_COLORS[f.step];
@@ -484,9 +504,10 @@ function drawFx(G, t) {
       g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, rr = i % 2 ? r : R; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath();
       g.fillStyle = "#ffd23f"; g.fill(); g.restore();
     }
+    g.restore();
     if (f.kind === "judge" && k < 0.7) {
       const s = k < 0.08 ? 0.7 + k / 0.08 * 0.4 : 1.1 - Math.min(0.1, k - 0.08);
-      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(W / 2, CAM.y + 110); g.scale(s, s);
+      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(camCX(), CAM.y + 110); g.scale(s, s);
       g.font = FONT(76); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = STEP_COLORS[f.step]; g.fillText(f.text, 0, 0);
       g.restore();
@@ -515,7 +536,7 @@ function frame() {
   } else if (mode === "demo") {
     const grd = g.createLinearGradient(0, CAM.y, 0, H); grd.addColorStop(0, "#141a33"); grd.addColorStop(1, "#232c55");
     g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
-    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", 20, CAM.y + 16);
+    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", CAM.x + 20, CAM.y + 16);
     joints = demoJoints(G.phase === "play" ? t : 0);
   }
   // 立ち位置合わせ（白い人型）→ そのときの立ち姿を基準にする
@@ -539,11 +560,13 @@ function frame() {
   if (joints) drawSkeleton(joints, G.phase === "play" && G.holdSince != null ? "#3ddc97" : "#ffffff");
   // 基準の線（立ったときの頭・腕立ての目安・ジャンプライン）。いまやるステップの線を太く目立たせる
   if (G.base && G.phase !== "position") drawGuideLines(G, t);
-  drawHud(G, Math.max(0, t)); drawCards(G, t); drawFx(G, Math.max(0, t));
+  g.save(); g.scale(PS, PS); drawHud(G, Math.max(0, t)); drawCards(G, t); g.restore();
+  if (LAND) drawSideHint(G, t);
+  drawFx(G, Math.max(0, t));
   if (G.phase === "position") {
     centerText("白い人型に重なろう", 46, CAM.y + 70, "#eef2fb", pos.msg);
     g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
-    g.fillText("画面をタップすると、このまま始めます", W / 2, H - 40);
+    g.fillText("画面をタップすると、このまま始めます", camCX(), H - 40);
     if (G.okSince != null) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * Math.min(1, (tn - G.okSince) / 1.2), 10); }
   } else if (G.phase === "count") centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", "気をつけで待ってね");
   else if (G.phase === "play" && t < 0.8) centerText("スタート！", 96, CAM.y + 260, "#ffd23f");
@@ -552,13 +575,37 @@ function frame() {
   if ($("debug").checked && G.st && G.st.d) {
     const d = G.st.d, f2 = (v) => v == null ? "-" : v.toFixed(2);
     g.font = `700 20px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#7fe7ff";
-    g.fillText(`頭の下がり${f2(d.drop)}(腕立て>=${TOL.downMin}) 足首の上がり${f2(d.lift)}(ジャンプ>=${TOL.jumpAnkle}) 手首が腰より下:${d.handsLow ? "○" : "×"}`, 12, CAM.y + 46);
+    g.fillText(`頭の下がり${f2(d.drop)}(腕立て>=${TOL.downMin}) 足首の上がり${f2(d.lift)}(ジャンプ>=${TOL.jumpAnkle}) 手首が腰より下:${d.handsLow ? "○" : "×"}`, CAM.x + 12, CAM.y + 46);
   }
+}
+// 横向きのときだけ：左下の空いた所に「いまやること」を大きく出す
+function drawSideHint(G, t) {
+  const x = 0, y = Math.ceil((CARDS.y + CARDS.h) * PS) + 6, w = CAM.x - 6, h = H - y - 14;
+  g.fillStyle = "#111631"; g.fillRect(x, y, w, h);
+  let i = null, title = "", sub = "";
+  if (G.phase === "position") { title = "立ち位置を合わせよう"; sub = "スマホを横に立てて全身をうつそう"; }
+  else if (G.phase === "count") { title = "気をつけで待ってね"; }
+  else if (G.phase === "play" && G.reps < TARGET) { i = G.step; title = `いま：${STEPS[i].name}`; sub = i === 2 ? "足首をジャンプラインより上に！" : i === 1 ? "頭を下げて、手を床に" : "まっすぐ立って"; }
+  else { title = G.hp === 0 ? "ボス撃破！" : "おしまい"; }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = FONT(38); g.fillStyle = i == null ? "#eef2fb" : STEP_COLORS[i]; g.fillText(title, w / 2, y + 40);
+  if (i != null) drawStepIcon(i, { x: w / 2 - 130, y: y + 72, w: 260, h: h - 130 }, STEP_COLORS[i]);
+  if (sub) { g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.fillStyle = "#cfd6ea"; g.fillText(sub, w / 2, y + h - 26); }
 }
 function drawAttract() {
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 3; i++) drawStepIcon(i, { x: 40 + i * 220, y: 1000, w: 200, h: 240 }, "rgba(255,210,63,.6)");
+  const bw = LAND ? 300 : 200, bh = LAND ? 360 : 240, gap = LAND ? 60 : 20, x0 = (W - bw * 3 - gap * 2) / 2, y0 = LAND ? 300 : 1000;
+  for (let i = 0; i < 3; i++) drawStepIcon(i, { x: x0 + i * (bw + gap), y: y0, w: bw, h: bh }, "rgba(255,210,63,.6)");
 }
+// 向きが変わったら配置を切り替える。プレイ中なら、立ち位置合わせからやり直す（基準の立ち姿が変わるため）
+function onOrientation() {
+  if (landQuery.matches === LAND) return;
+  applyLayout(landQuery.matches);
+  if (game && !game.finished) { const m = mode; newGame(m); setStatus("画面の向きが変わったので、立ち位置合わせからやり直します"); }
+  else if (!game) drawAttract();
+}
+if (landQuery.addEventListener) landQuery.addEventListener("change", onOrientation); else landQuery.addListener(onOrientation);
+window.addEventListener("resize", onOrientation);
 
 // ---------- 入力 ----------
 function cameraErrorText(e) {
