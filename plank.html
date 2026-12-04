@@ -5,6 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<script src="sfx.js"></script>
 <style>
 /* Layout: phone-first arcade screen, same look as ピクトビート. 9:16 canvas (camera + HUD) with buttons and settings under it. Single dark look on purpose (game screen). */
 :root {
@@ -184,9 +185,15 @@ const LOOPS = [
   { id: "none", title: "なし" },
   { id: "hold", title: "Hold That Pose", audio: "songs/hold_that_pose_loop.mp3", loopStart: 4, loopEnd: 44 },
   { id: "freeze", title: "Freeze the Frame", audio: "songs/freeze_the_frame_loop.mp3", loopStart: 0, loopEnd: 40 },
+  { id: "stance", title: "Stance of Power", audio: "songs/stance_of_power_loop.mp3", loopStart: 8.0, loopEnd: 52.8 },
+  { id: "formal", title: "Strictly Formal", audio: "songs/strictly_formal_loop.mp3", loopStart: 9.52, loopEnd: 55.24 },
+  { id: "sky", title: "Hands To The Sky", audio: "songs/hands_to_the_sky_loop.mp3", loopStart: 24.542, loopEnd: 54.752 },
 ];
-let BGM = LOOPS[1];
-try { const v = localStorage.getItem("pictgate.plank.bgm"); if (v) BGM = LOOPS.find(l => l.id === v) || BGM; } catch {}
+// BGM_CHOICE: "random"（おまかせ：スタートのたびに曲ファイルのある曲からランダム）か曲のid
+let BGM_CHOICE = "random", BGM = LOOPS[1];
+try { const v = localStorage.getItem("pictgate.plank.bgm2"); if (v && (v === "random" || LOOPS.some(l => l.id === v))) BGM_CHOICE = v; } catch {}
+if (BGM_CHOICE !== "random") BGM = LOOPS.find(l => l.id === BGM_CHOICE);
+function rollBgm() { if (BGM_CHOICE === "random") BGM = LOOPS.filter(l => l.audio)[Math.floor(Math.random() * LOOPS.filter(l => l.audio).length)]; }
 const bufCache = {};
 function loadLoop(l) {
   if (!l.audio) return Promise.resolve(null);
@@ -200,9 +207,12 @@ function loadLoop(l) {
 function renderBgm() {
   const box = $("bgmPick"); box.textContent = "";
   const lab = document.createElement("span"); lab.textContent = "BGM："; box.appendChild(lab);
-  for (const l of LOOPS) {
-    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = l.title; c.setAttribute("aria-pressed", String(l === BGM));
-    c.addEventListener("click", () => { BGM = l; try { localStorage.setItem("pictgate.plank.bgm", l.id); } catch {} renderBgm(); loadLoop(l).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); });
+  for (const l of [{ id: "random", title: "おまかせ" }, ...LOOPS]) {
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = l.title; c.setAttribute("aria-pressed", String(l.id === BGM_CHOICE));
+    c.addEventListener("click", () => {
+      BGM_CHOICE = l.id; try { localStorage.setItem("pictgate.plank.bgm2", l.id); } catch {} renderBgm();
+      if (l.id !== "random") { BGM = l; loadLoop(l).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); }
+    });
     box.appendChild(c);
   }
 }
@@ -296,9 +306,10 @@ function demoLandmarks(t) {
 }
 
 // ---------- ゲームの進行 ----------
-function newGame(m) {
+function newGame(m, rolled) {
   ensureAudio(); mode = m;
-  if (BGM.audio && !BGM.buffer) { setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => newGame(m)).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
+  if (!rolled) rollBgm();
+  if (BGM.audio && !BGM.buffer) { setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => newGame(m, true)).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
   game = { phase: "wait", okSince: null, startT: null, score: 0, rate: RATE0, badSince: null, badState: null, fx: [], lastSec: 0, finished: false, reason: "", endT: null, check: null };
   $("titlePanel").hidden = true; $("resultPanel").hidden = true; $("controls").hidden = true;
   $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -359,7 +370,7 @@ function finish(G) {
   rows.append(el("span", null, "さいごの1秒の得点"), el("span", null, `${G.rate}点`));
   p.append(rows);
   const again = el("button", "primary", "もう一回"); again.type = "button"; again.addEventListener("click", () => newGame(mode));
-  const back = el("button", null, "メニューへ"); back.type = "button"; back.addEventListener("click", () => { location.href = "index.html#menu"; });
+  const back = el("button", null, "メニューへ"); back.type = "button"; back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
   p.append(btns); p.hidden = false; $("controls").hidden = false; renderBests();
 }
@@ -538,7 +549,7 @@ window.addEventListener("pageshow", renderBests);
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
 renderBests(); renderBgm(); drawAttract();
-if (BGM.audio) loadLoop(BGM).catch(() => {});
+if (BGM_CHOICE !== "random" && BGM.audio) loadLoop(BGM).catch(() => {});
 try {
   const base = new URL("./lib/", location.href).href;
   const { FilesetResolver, PoseLandmarker } = await import(base + "vision_bundle.mjs");

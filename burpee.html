@@ -5,6 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<script src="sfx.js"></script>
 <style>
 /* Layout: phone-first arcade screen, same look as ピクトビート. 9:16 canvas (HUD + 3 step cards + camera) with buttons and settings under it. Single dark look on purpose (game screen). */
 :root {
@@ -56,6 +57,9 @@ details p, details li { color: var(--muted); font-size: .88rem; max-width: 65ch;
 details ul { padding-left: 1.2em; margin: 6px 0; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: .85rem; color: var(--muted); }
 .field input[type=range] { width: 100%; }
+.bgmpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: .8rem; color: var(--muted); }
+.chip { flex: 0 0 auto; padding: 5px 10px; font-size: .78rem; border-radius: 999px; }
+.chip[aria-pressed="true"] { background: var(--accent); color: #1a1400; border-color: var(--accent); }
 .check { display: flex; gap: 8px; align-items: center; font-size: .85rem; color: var(--muted); }
 </style>
 
@@ -72,6 +76,7 @@ details ul { padding-left: 1.2em; margin: 6px 0; }
       <div class="logo">バーピー<span>ジャンプ</span></div>
       <div class="rule"><span>制限時間</span><b id="ruleTime"></b><span>目標</span><b id="ruleReps"></b><span>ベスト</span><b id="ruleBest"></b></div>
       <p class="howto">「立つ → 腕立て → ジャンプ」を1回ずつ決めるたびにボスにダメージ。時間内に目標の回数をやりきればボス撃破！</p>
+      <div class="bgmpick" id="bgmPick"></div>
       <p class="notice">※ロングスカートなどの関節が見えづらい服装では正しく測定できません。</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
@@ -159,6 +164,55 @@ function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch 
 function setStatus(t, err = false) { $("status").textContent = t; $("status").classList.toggle("err", err); }
 const fmt = (n) => Math.floor(n).toLocaleString("ja-JP");
 function renderRule() { $("ruleTime").textContent = `${TIME_LIMIT}秒`; $("ruleReps").textContent = `${TARGET}回`; const b = loadBest(); $("ruleBest").textContent = b ? fmt(b) : "まだなし"; }
+
+// ---------- BGM（えらんだ曲をループ再生。プレイ中だけ流れる。おまかせはスタートのたびにランダム） ----------
+const LOOPS = [
+  { id: "none", title: "なし" },
+  { id: "hold", title: "Hold That Pose", audio: "songs/hold_that_pose_loop.mp3", loopStart: 4, loopEnd: 44 },
+  { id: "freeze", title: "Freeze the Frame", audio: "songs/freeze_the_frame_loop.mp3", loopStart: 0, loopEnd: 40 },
+  { id: "stance", title: "Stance of Power", audio: "songs/stance_of_power_loop.mp3", loopStart: 8.0, loopEnd: 52.8 },
+  { id: "formal", title: "Strictly Formal", audio: "songs/strictly_formal_loop.mp3", loopStart: 9.52, loopEnd: 55.24 },
+  { id: "sky", title: "Hands To The Sky", audio: "songs/hands_to_the_sky_loop.mp3", loopStart: 24.542, loopEnd: 54.752 },
+];
+let BGM_CHOICE = "random", BGM = LOOPS[0];
+try { const v = localStorage.getItem("pictgate.burpee.bgm"); if (v && (v === "random" || LOOPS.some(l => l.id === v))) BGM_CHOICE = v; } catch {}
+if (BGM_CHOICE !== "random") BGM = LOOPS.find(l => l.id === BGM_CHOICE);
+function rollBgm() { if (BGM_CHOICE === "random") { const a = LOOPS.filter(l => l.audio); BGM = a[Math.floor(Math.random() * a.length)]; } }
+const bufCache = {};
+function loadLoop(l) {
+  if (!l.audio) return Promise.resolve(null);
+  if (!bufCache[l.audio]) bufCache[l.audio] = (async () => {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const r = await fetch(new URL(l.audio, location.href).href); if (!r.ok) throw new Error(r.status);
+    return (l.buffer = await actx.decodeAudioData(await r.arrayBuffer()));
+  })().catch(e => { delete bufCache[l.audio]; throw e; });
+  return bufCache[l.audio];
+}
+function renderBgm() {
+  const box = $("bgmPick"); box.textContent = "";
+  const lab = document.createElement("span"); lab.textContent = "BGM："; box.appendChild(lab);
+  for (const l of [{ id: "random", title: "おまかせ" }, ...LOOPS]) {
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = l.title; c.setAttribute("aria-pressed", String(l.id === BGM_CHOICE));
+    c.addEventListener("click", () => {
+      BGM_CHOICE = l.id; try { localStorage.setItem("pictgate.burpee.bgm", l.id); } catch {} renderBgm();
+      if (l.id !== "random") { BGM = l; loadLoop(l).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); }
+    });
+    box.appendChild(c);
+  }
+}
+let bgmSrc = null, bgmGain = null;
+function startBgm() {
+  stopBgm();
+  if (!BGM.buffer || !actx) return;
+  bgmGain = actx.createGain(); bgmGain.gain.value = 0.5; bgmGain.connect(actx.destination);
+  bgmSrc = actx.createBufferSource(); bgmSrc.buffer = BGM.buffer; bgmSrc.loop = true; bgmSrc.loopStart = BGM.loopStart; bgmSrc.loopEnd = BGM.loopEnd;
+  bgmSrc.connect(bgmGain); bgmSrc.start(actx.currentTime + 0.05);
+}
+function stopBgm() {
+  if (!bgmSrc) return;
+  const t = actx.currentTime; try { bgmGain.gain.setValueAtTime(bgmGain.gain.value, t); bgmGain.gain.linearRampToValueAtTime(0.0001, t + 0.8); bgmSrc.stop(t + 0.85); } catch {}
+  bgmSrc = null;
+}
 
 // ---------- 音 ----------
 function ensureAudio() {
@@ -251,8 +305,11 @@ function demoJoints(t) {
 
 // ---------- ゲームの進行 ----------
 const now = () => performance.now() / 1000;
-function newGame(m) {
+function newGame(m, rolled) {
   ensureAudio(); mode = m;
+  if (!rolled) rollBgm();
+  if (BGM.audio && !BGM.buffer) { setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => newGame(m, true)).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
+  stopBgm();
   game = { phase: "position", okSince: null, baseSamples: [], base: null, t0: null, step: 0, holdSince: null, reps: 0, score: 0, hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false, clock0: now() };
   $("titlePanel").hidden = true; $("resultPanel").hidden = true; $("controls").hidden = true;
   $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -334,7 +391,7 @@ function update(G, J, t) {
   if (st[key]) { if (G.holdSince == null) G.holdSince = t; if (t - G.holdSince >= STEP_HOLD) stepDone(G, t); } else G.holdSince = null;
 }
 function finish(G, t) {
-  G.finished = true; G.phase = "over";
+  G.finished = true; G.phase = "over"; stopBgm();
   try { wakeLock?.release(); } catch {}
   const win = G.hp === 0, left = win ? Math.max(0, TIME_LIMIT - G.clearT) : 0;
   const bonus = Math.round(left) * PTS_TIME; G.score += bonus;
@@ -353,7 +410,7 @@ function finish(G, t) {
   if (win) rows.append(el("span", null, "残り時間ボーナス"), el("span", null, `+${fmt(bonus)}`));
   p.append(rows);
   const again = el("button", "primary", "もう一回"); again.type = "button"; again.addEventListener("click", () => newGame(mode));
-  const back = el("button", null, "メニューへ"); back.type = "button"; back.addEventListener("click", () => { location.href = "index.html#menu"; });
+  const back = el("button", null, "メニューへ"); back.type = "button"; back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; renderRule(); } }, win ? 1600 : 900);
@@ -523,7 +580,7 @@ function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
   requestAnimationFrame(frame);
   const G = game, tn = now(), t = G.t0 == null ? -9 : tn - G.t0;
-  if (G.phase === "count" && t >= 0) { G.phase = "play"; tone(1320, 0.25, 0.3); }
+  if (G.phase === "count" && t >= 0) { G.phase = "play"; tone(1320, 0.25, 0.3); startBgm(); }
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
   if (mode === "camera" && video.readyState >= 2 && video.videoWidth) {
     const f = camFit();
@@ -569,7 +626,7 @@ function frame() {
     g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
     g.fillText("画面をタップすると、このまま始めます", camCX(), H - 40);
     if (G.okSince != null) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * Math.min(1, (tn - G.okSince) / 1.2), 10); }
-  } else if (G.phase === "count") centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", "気をつけで待ってね");
+  } else if (G.phase === "count") centerText(String(Math.ceil(-t)), 120, CAM.y + 260, "#ffd23f", BGM.audio ? `気をつけで待ってね　♪ ${BGM.title}` : "気をつけで待ってね");
   else if (G.phase === "play" && t < 0.8) centerText("スタート！", 96, CAM.y + 260, "#ffd23f");
   // 制限時間バー
   if (G.phase === "play" || G.phase === "over") { g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8); g.fillStyle = "#ffd23f"; g.fillRect(0, H - 8, W * Math.max(0, 1 - Math.max(0, t) / TIME_LIMIT), 8); }
@@ -602,7 +659,7 @@ function drawAttract() {
 function onOrientation() {
   if (landQuery.matches === LAND) return;
   applyLayout(landQuery.matches);
-  if (game && !game.finished) { const m = mode; newGame(m); setStatus("画面の向きが変わったので、立ち位置合わせからやり直します"); }
+  if (game && !game.finished) { const m = mode; newGame(m, true); setStatus("画面の向きが変わったので、立ち位置合わせからやり直します"); }
   else if (!game) drawAttract();
 }
 if (landQuery.addEventListener) landQuery.addEventListener("change", onOrientation); else landQuery.addListener(onOrientation);
@@ -643,7 +700,8 @@ window.addEventListener("pageshow", renderRule);
 
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
-renderRule(); drawAttract();
+renderRule(); renderBgm(); drawAttract();
+if (BGM_CHOICE !== "random" && BGM.audio) loadLoop(BGM).catch(() => {});
 try {
   const base = new URL("./lib/", location.href).href;
   const { FilesetResolver, PoseLandmarker } = await import(base + "vision_bundle.mjs");

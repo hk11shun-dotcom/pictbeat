@@ -5,6 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<script src="sfx.js"></script>
 <style>
 /* Layout: phone game shell. Title = logo + Start only. Menu = description panel on top, 3x2 grid of game slots below (tap a slot to switch the panel, tap again or press スタート to play). Single dark look on purpose (game screen). */
 :root {
@@ -310,7 +311,7 @@ function animInfo(now) {
   (gm ? ARTS[gm.art] : ARTS.empty)(ig, infoArt.width, infoArt.height, reduce ? 0.5 : now / 1000);
   if (!$("menu").hidden && !reduce) requestAnimationFrame(animInfo);
 }
-function play() { const gm = SLOTS[selected]; if (gm) location.href = gm.href; }
+function play() { const gm = SLOTS[selected]; if (gm) (window.pictSfx ? pictSfx.go(gm.href) : location.href = gm.href); }
 $("btnPlay").addEventListener("click", play);
 
 // ---------- 画面切り替え（#menu でメニュー、それ以外はタイトル） ----------
