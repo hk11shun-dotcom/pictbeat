@@ -60,6 +60,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .info p.best { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .info p.best b { font-family: var(--font-display); font-weight: 400; color: var(--accent); font-size: 1.15rem; margin-left: 6px; }
 .slot.ready.genkai { background: var(--pink); border-color: var(--pink); }
+.slot.ready.burpee { background: #3ddc97; border-color: #3ddc97; }
 .play { align-self: stretch; font-family: var(--font-display); font-size: 1.2rem; letter-spacing: .1em; background: var(--accent); color: var(--ink); border: 0; border-radius: 12px; padding: 10px; box-shadow: 0 4px 0 #b8921a; }
 .play:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8921a; }
 .slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -112,7 +113,11 @@ const SLOTS = [
     bests: [["①ポーズ", "pictgate.best.endless1"], ["②プランク", "pictgate.best.plank"]],
     catch: "ライフが尽きるまでポーズ！",
     desc: "①限界！たのしくポーズ：ハート3個がなくなるまでポーズを決めつづける。だんだん速くなる。②限界！プランク：スマホを床に置いてプランク。キープするほど点が入り、くずれたら終わり。" },
-  null, null, null, null,
+  { title: "バーピー", sub: "バーピージャンプ", href: "burpee.html", pose: "jump", art: "burpee", cls: "burpee",
+    bests: [["バーピー", "pictgate.best.burpee"]],
+    catch: "60秒で10回やってボスを倒せ！",
+    desc: "立つ → 腕立ての姿勢 → ジャンプ の3ステップを順番に。1ステップ決まるたびにボスにダメージ。60秒以内に10回できたらボス撃破！残り時間もボーナス点になる。" },
+  null, null, null,
 ];
 function loadBest(key) { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } }
 
@@ -124,6 +129,7 @@ const POSES = {
   rightUp:   { LUA: -100, LFA: -95, RUA: 70, RFA: 80, ...LEGS },
   leftUp:    { LUA: 110, LFA: 100, RUA: -80, RFA: -85, ...LEGS },
   star:      { LUA: 140, LFA: 140, RUA: 40, RFA: 40, LTH: -120, LSH: -120, RTH: -60, RSH: -60 },
+  jump:      { LUA: 120, LFA: 110, RUA: 60, RFA: 70, LTH: -105, LSH: -80, RTH: -75, RSH: -100 },
   squat:     { LUA: -130, LFA: -95, RUA: -50, RFA: -85, LTH: -155, LSH: -95, RTH: -25, RSH: -85 },
 };
 const $ = (id) => document.getElementById(id);
@@ -217,6 +223,32 @@ const ARTS = {
       drawPicto(c, POSES[seq[n % seq.length]], { x: x - cw / 2 + 6, y: cy - ch / 2 + 6, w: cw - 12, h: ch - 12 }, "#1a1400", 0.19);
     }
     if ((cyc % 2) < 0.6) { c.font = FONT(40); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = "#0b0f1d"; c.strokeText("スピードアップ！", W / 2 + 60, 175); c.fillStyle = "#ffd23f"; c.fillText("スピードアップ！", W / 2 + 60, 175); c.textAlign = "left"; }
+  },
+  // 立つ → 腕立て → ジャンプ をくり返すピクトグラムと、10回のカウンター
+  burpee(c, W, H, t) {
+    c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
+    const ph = Math.floor(t / 0.9) % 3, reps = Math.floor(t / 2.7) % 11;
+    const labels = ["立つ", "腕立て", "ジャンプ"];
+    labels.forEach((l, i) => {
+      const x = 40 + i * 190, on = i === ph;
+      rr(c, x, 26, 170, 60, 14); c.fillStyle = on ? "#ffd23f" : "#161c36"; c.fill();
+      c.fillStyle = on ? "#1a1400" : "#9aa4c2"; c.font = FONT(28); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(l, x + 85, 57);
+    });
+    c.textAlign = "left";
+    c.fillStyle = "#161c36"; c.fillRect(0, 110, W, 240);
+    c.strokeStyle = "#2a3356"; c.lineWidth = 4; c.beginPath(); c.moveTo(40, 330); c.lineTo(W - 40, 330); c.stroke();
+    const cx = 220;
+    if (ph === 0) drawPicto(c, POSES.attention, { x: cx - 70, y: 130, w: 140, h: 200 }, "#eef2fb", 0.17);
+    else if (ph === 2) { const up = Math.sin(((t % 0.9) / 0.9) * Math.PI) * 40; drawPicto(c, POSES.jump, { x: cx - 80, y: 110 - up, w: 160, h: 200 }, "#eef2fb", 0.17); }
+    else {
+      // 横から見た腕立て
+      c.strokeStyle = "#eef2fb"; c.fillStyle = "#eef2fb"; c.lineCap = "round"; c.lineWidth = 16;
+      c.beginPath(); c.moveTo(cx - 130, 326); c.lineTo(cx + 70, 270); c.stroke();
+      c.lineWidth = 12; c.beginPath(); c.moveTo(cx + 60, 273); c.lineTo(cx + 64, 326); c.stroke();
+      c.beginPath(); c.arc(cx + 104, 256, 22, 0, Math.PI * 2); c.fill();
+    }
+    c.fillStyle = "#ffd23f"; c.font = FONT(64); c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(`${reps}/10`, 500, 230); c.font = FONT(22); c.fillStyle = "#9aa4c2"; c.fillText("回", 500, 285); c.textAlign = "left";
   },
   empty(c, W, H) {
     c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
