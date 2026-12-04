@@ -239,6 +239,44 @@ function newGame(m) {
   try { navigator.wakeLock?.request("screen").then(l => { wakeLock = l; }).catch(() => {}); } catch {}
   if (!rafOn) { rafOn = true; requestAnimationFrame(frame); }
 }
+// 判定の線。ジャンプラインは足首の高さで、両足首がこの線より上に来たらジャンプ成功
+function drawGuideLines(G, t) {
+  const cur = G.phase === "play" && G.reps < TARGET ? STEPS[G.step].key : null;
+  const B = G.base, dy = B.nose + B.span * TOL.downMin, jy = B.ankle - B.span * TOL.jumpAnkle;
+  const label = (text, y, color, big) => {
+    g.font = `700 ${big ? 26 : 20}px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom";
+    if (big) { g.lineWidth = 6; g.strokeStyle = "rgba(11,15,29,.85)"; g.strokeText(text, W - 12, y - 6); }
+    g.fillStyle = color; g.fillText(text, W - 12, y - 6);
+  };
+  g.save(); g.setLineDash([12, 10]);
+  g.lineWidth = cur === "stand" ? 5 : 3; g.strokeStyle = cur === "stand" ? "rgba(127,231,255,.95)" : "rgba(127,231,255,.4)";
+  g.beginPath(); g.moveTo(0, B.nose); g.lineTo(W, B.nose); g.stroke();
+  g.lineWidth = cur === "down" ? 5 : 3; g.strokeStyle = cur === "down" ? "rgba(61,220,151,.95)" : "rgba(61,220,151,.4)";
+  g.beginPath(); g.moveTo(0, dy); g.lineTo(W, dy); g.stroke();
+  g.restore();
+  label("立ったときの頭", B.nose, cur === "stand" ? "#7fe7ff" : "rgba(127,231,255,.6)", cur === "stand");
+  label("腕立てはこの線より下に頭", dy, cur === "down" ? "#3ddc97" : "rgba(61,220,151,.6)", cur === "down");
+  // ジャンプライン：実線の黄色。足首がこえると光る
+  const m = measure(joints), over = m && m.ankle != null && m.ankle <= jy;
+  const flash = G.jumpT != null && t - G.jumpT < 0.45, on = cur === "jump";
+  const pulse = on ? 0.75 + 0.25 * Math.sin(t * 10) : 0.45;
+  g.save();
+  if (on || flash) { g.fillStyle = flash ? "rgba(255,210,63,.28)" : "rgba(255,210,63,.10)"; g.fillRect(0, jy, W, Math.max(0, B.ankle - jy) + 30); }
+  g.globalAlpha = flash ? 1 : pulse; g.lineWidth = flash ? 12 : on ? 8 : 4; g.strokeStyle = flash || over ? "#ffffff" : "#ffd23f";
+  if (on || flash) { g.shadowColor = "#ffd23f"; g.shadowBlur = flash ? 30 : 16; }
+  g.beginPath(); g.moveTo(0, jy); g.lineTo(W, jy); g.stroke();
+  g.restore();
+  // 足首の位置（線の上ならチェック色）
+  if (m && m.ankle != null && (on || flash)) for (const k of ["LA", "RA"]) {
+    const a = joints[k]; if (!a) continue;
+    g.beginPath(); g.arc(a.x, a.y, 14, 0, Math.PI * 2); g.fillStyle = a.y <= jy ? "#ffd23f" : "rgba(255,255,255,.35)"; g.fill();
+    g.lineWidth = 4; g.strokeStyle = "#0b0f1d"; g.stroke();
+  }
+  g.font = `700 ${on || flash ? 32 : 22}px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "bottom";
+  const txt = flash ? "ジャンプ成功！" : on ? "↑ 足首をこの線より上に！" : "ジャンプライン";
+  g.lineWidth = 6; g.strokeStyle = "rgba(11,15,29,.85)"; g.strokeText(txt, 14, jy - 8);
+  g.fillStyle = flash ? "#ffffff" : on ? "#ffd23f" : "rgba(255,210,63,.7)"; g.fillText(txt, 14, jy - 8);
+}
 function setBase(G, samples) {
   const med = (k) => { const v = samples.map(s => s[k]).filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
   const nose = med("nose"), ankle = med("ankle"), hip = med("hip");
@@ -261,6 +299,7 @@ function hitBoss(G, t, big) {
 }
 function stepDone(G, t) {
   const s = STEPS[G.step];
+  if (s.key === "jump") G.jumpT = t;
   G.score += PTS_STEP; G.fx.push({ kind: "judge", t, text: s.name + "！", step: G.step }); G.fx.push({ kind: "beam", t, step: G.step });
   tone(G.step === 2 ? 1320 : 990, 0.1, 0.22); tone(G.step === 2 ? 1760 : 1320, 0.14, 0.18, "sine", 0.06);
   hitBoss(G, t, G.step === 2);
@@ -498,16 +537,8 @@ function frame() {
     else if (t >= TIME_LIMIT) finish(G, t);
   }
   if (joints) drawSkeleton(joints, G.phase === "play" && G.holdSince != null ? "#3ddc97" : "#ffffff");
-  // 基準の線（立ったときの頭の高さ・腕立ての目安）
-  if (G.base && G.phase !== "position") {
-    g.save(); g.setLineDash([12, 10]); g.lineWidth = 3;
-    g.strokeStyle = "rgba(127,231,255,.5)"; g.beginPath(); g.moveTo(0, G.base.nose); g.lineTo(W, G.base.nose); g.stroke();
-    const dy = G.base.nose + G.base.span * TOL.downMin; g.strokeStyle = "rgba(61,220,151,.5)"; g.beginPath(); g.moveTo(0, dy); g.lineTo(W, dy); g.stroke();
-    g.restore();
-    g.font = `700 20px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom";
-    g.fillStyle = "rgba(127,231,255,.8)"; g.fillText("立ったときの頭", W - 12, G.base.nose - 4);
-    g.fillStyle = "rgba(61,220,151,.8)"; g.fillText("腕立てはこの線より下に頭", W - 12, dy - 4);
-  }
+  // 基準の線（立ったときの頭・腕立ての目安・ジャンプライン）。いまやるステップの線を太く目立たせる
+  if (G.base && G.phase !== "position") drawGuideLines(G, t);
   drawHud(G, Math.max(0, t)); drawCards(G, t); drawFx(G, Math.max(0, t));
   if (G.phase === "position") {
     centerText("白い人型に重なろう", 46, CAM.y + 70, "#eef2fb", pos.msg);
@@ -521,7 +552,7 @@ function frame() {
   if ($("debug").checked && G.st && G.st.d) {
     const d = G.st.d, f2 = (v) => v == null ? "-" : v.toFixed(2);
     g.font = `700 20px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#7fe7ff";
-    g.fillText(`頭の下がり${f2(d.drop)}(腕立て>=${TOL.downMin}) 足首の上がり${f2(d.lift)}(ジャンプ>=${TOL.jumpAnkle}) 手首が腰より下:${d.handsLow ? "○" : "×"}`, 12, H - 40);
+    g.fillText(`頭の下がり${f2(d.drop)}(腕立て>=${TOL.downMin}) 足首の上がり${f2(d.lift)}(ジャンプ>=${TOL.jumpAnkle}) 手首が腰より下:${d.handsLow ? "○" : "×"}`, 12, CAM.y + 46);
   }
 }
 function drawAttract() {
