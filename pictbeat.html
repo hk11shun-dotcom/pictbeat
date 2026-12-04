@@ -611,7 +611,7 @@ function newGame(m) {
     beats: SONG.endless ? [] : Array.from({ length: SONG.endBeat + 8 }, (_, b) => ({ b, time: b * spb, spb })),
     endTime: SONG.endless ? Infinity : SONG.endBeat * spb,
     // エンドレス用
-    lives: ENDLESS_RULE.lives, lifeLostT: -9, overT: null, nextBeatTime: 0, curSpb: spb, nextNoteBeat: 8, runLeft: 0, lastPose: null, noteCount: 0, maxBpm: ENDLESS_RULE.bpm1, newBest: false,
+    lives: ENDLESS_RULE.lives, lifeLostT: -9, overT: null, nextBeatTime: 0, curSpb: spb, nextNoteBeat: 8, runLeft: 0, lastPose: null, noteCount: 0, maxBpm: ENDLESS_RULE.bpm1, newBest: false, feverT: null,
     score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, OK: 0, BAD: 0 },
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
@@ -620,6 +620,7 @@ function newGame(m) {
   APPROACH = 2.0 * Math.min(1, 120 / (SONG.endless ? ENDLESS_RULE.bpm1 : SONG_BPM()));
   if (game.phase === "play") beginSong(game);
   $("titlePanel").hidden = true; $("resultPanel").hidden = true;
+  $("stage").style.boxShadow = "";
   $("controls").hidden = true;
   $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
   try { navigator.wakeLock?.request("screen").then(l => { wakeLock = l; }).catch(() => {}); } catch {}
@@ -718,6 +719,7 @@ function extendEndless(G, t) {
 // 基礎点（太鼓の達人方式）：10コンボごとに PERFECT の基礎点が +625（1000→1625→2250…）。OK は基礎点の6割
 // 3分ノーミス全PERFECT（167個）で約100万点になる傾斜
 const COMBO_STEP = 10, BASE_UP = 625;
+const FEVER_SCORE = 500000;
 const comboBase = (combo) => PTS.PERFECT + BASE_UP * Math.floor(combo / COMBO_STEP);
 const songTime = () => game.t0 == null ? -PREP_SEC - 1 : actx.currentTime - game.t0;
 
@@ -736,6 +738,11 @@ function judge(n, grade, t) {
     const base = comboBase(G.combo);
     G.score += grade === "PERFECT" ? base : Math.round(base * PTS.OK / PTS.PERFECT);
     if (G.combo % COMBO_STEP === 0) G.fx.push({ kind: "level", t, text: `${G.combo} COMBO！`, sub: `基礎点 ${comboBase(G.combo).toLocaleString("ja-JP")}点` });
+    // スコア50万をこえたら、そこから最後まで虹色のフィーバー演出
+    if (G.feverT == null && G.score >= FEVER_SCORE) {
+      G.feverT = t; G.fx.push({ kind: "level", t, text: "フィーバー！", sub: "スコア50万突破！" });
+      tone(G.bus, actx.currentTime + 0.01, "square", 1320, 0.15, 0.1); tone(G.bus, actx.currentTime + 0.11, "square", 1760, 0.15, 0.1); tone(G.bus, actx.currentTime + 0.21, "square", 2640, 0.15, 0.25);
+    }
   } else {
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
     G.score += Math.round(PTS[grade] * (1 + Math.min(G.combo - 1, 10) * 0.05));
@@ -933,9 +940,38 @@ function drawHeart(x, y, s, filled, color) {
   if (filled) { g.fillStyle = color; g.fill(); } else { g.lineWidth = 0.07; g.strokeStyle = "#4a5583"; g.stroke(); }
   g.restore();
 }
+// 虹色（時間で流れる）グラデーション
+function rainbow(x0, y0, x1, y1, a = 1) {
+  const gr = g.createLinearGradient(x0, y0, x1, y1), sh = (performance.now() / 6) % 360;
+  for (let i = 0; i <= 6; i++) gr.addColorStop(i / 6, `hsla(${(sh + i * 60) % 360}, 100%, 60%, ${a})`);
+  return gr;
+}
+// フィーバー（スコア50万〜）：ノーツのレーンとカメラの「枠の外」が虹色に光りつづける。
+// 枠の中（カード・自分の映像）は見やすいまま、枠のまわりと画面の外側（ゲーム画面のまわり）に虹色の光があふれる
+function drawFever(t) {
+  const G = game, stage = $("stage");
+  if (G.feverT == null) { if (stage.style.boxShadow) stage.style.boxShadow = ""; return; }
+  const now = performance.now() / 1000, pulse = 0.7 + 0.3 * Math.sin(now * Math.PI * 2 / (G.curSpb || 0.5)), h = (now * 160) % 360;
+  const boxes = [[0, LANE.y, W, LANE.h], [CAM.x, CAM.y, CAM.w, CAM.h]];
+  g.save();
+  // 枠の外側だけに描く（枠の中は切り抜く）
+  g.beginPath(); g.rect(0, 0, W, H); for (const [x, y, w, hh] of boxes) g.rect(x, y, w, hh); g.clip("evenodd");
+  g.globalAlpha = 0.55 + 0.35 * pulse; g.fillStyle = rainbow(0, 0, W, H); g.fillRect(0, 0, W, H);
+  g.globalAlpha = 1;
+  for (const [x, y, w, hh] of boxes) {
+    g.shadowColor = `hsl(${h}, 100%, 60%)`; g.shadowBlur = 40 * pulse;
+    g.strokeStyle = rainbow(x, y, x + w, y + hh); g.lineWidth = 10; g.strokeRect(x, y, w, hh);
+  }
+  g.restore();
+  // HUDの文字は虹色の上でも読めるよう、上からもう一度描く
+  drawHud(t);
+  // ゲーム画面のまわり（ページ側）にも虹色の光
+  const c = (d) => `hsl(${(h + d) % 360}, 100%, 60%)`;
+  stage.style.boxShadow = `0 0 ${18 + 14 * pulse}px ${6 + 6 * pulse}px ${c(0)}, 0 0 ${50 + 30 * pulse}px ${16 + 10 * pulse}px ${c(120)}, 0 0 ${90 + 40 * pulse}px ${24 + 12 * pulse}px ${c(240)}`;
+}
 function drawEndlessHud(t) {
   const G = game;
-  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
+  g.fillStyle = G.feverT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
   // ライフ（ハート3個）。減った直後のハートは揺れて消える。残り1個はドキドキ
   const since = t - G.lifeLostT, danger = G.lives === 1 && G.overT == null;
   for (let i = 0; i < ENDLESS_RULE.lives; i++) {
@@ -958,7 +994,7 @@ function drawEndlessHud(t) {
   g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.textAlign = "right"; g.textBaseline = "alphabetic";
   g.fillText(`${st >= 3 ? "限界" : "☆" + st}  BPM ${bpm}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`, 700, 44);
   // スコア
-  g.fillStyle = "#eef2fb"; g.font = FONT(52); g.textAlign = "right";
+  g.fillStyle = G.feverT != null ? rainbow(420, 70, 700, 70) : "#eef2fb"; g.font = FONT(52); g.textAlign = "right";
   g.fillText(G.score.toLocaleString("ja-JP"), 700, 112);
   g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 138);
   // コンボと倍率
@@ -1171,6 +1207,7 @@ function frame() {
     drawSkeleton(joints, focus ? matchPose(joints, POSES[focus.pose]).per : undefined);
   }
   drawHud(t); drawLane(t); drawFx(t);
+  if (SONG.endless) drawFever(t);
 
   // 開始前の案内とカウント
   if (G.phase === "position") {
