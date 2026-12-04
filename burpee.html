@@ -308,7 +308,7 @@ const now = () => performance.now() / 1000;
 function newGame(m, rolled) {
   ensureAudio(); mode = m;
   if (!rolled) rollBgm();
-  if (BGM.audio && !BGM.buffer) { setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => newGame(m, true)).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
+  if (BGM.audio && !BGM.buffer) { const prevStatus = $("status").textContent; setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => { setStatus(prevStatus); newGame(m, true); }).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
   stopBgm();
   game = { phase: "position", okSince: null, baseSamples: [], base: null, t0: null, step: 0, holdSince: null, reps: 0, score: 0, hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false, clock0: now() };
   $("titlePanel").hidden = true; $("resultPanel").hidden = true; $("controls").hidden = true;
@@ -369,6 +369,7 @@ function hitBoss(G, t, big) {
   setTimeout(() => {
     if (game !== G) return;
     G.hp = Math.max(0, G.hp - 1); G.hitT = now() - G.t0;
+    window.pictSfx?.hit(actx, actx.destination, big); // ダメージ音（ジャンプは金属っぽい響きつき）
     G.fx.push({ kind: "dmg", t: G.hitT, value: big ? "-1!" : "-1" });
     if (big) G.fx.push({ kind: "impact", t: G.hitT, x: 160 + 540 * G.hp / BOSS_HP, y: 42 });
     if (G.hp === 0 && G.defeatT == null) { G.defeatT = G.hitT; G.clearT = G.hitT; tone(1320, 0.15, 0.25); tone(1760, 0.3, 0.25, "sine", 0.12); }

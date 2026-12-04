@@ -309,7 +309,7 @@ function demoLandmarks(t) {
 function newGame(m, rolled) {
   ensureAudio(); mode = m;
   if (!rolled) rollBgm();
-  if (BGM.audio && !BGM.buffer) { setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => newGame(m, true)).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
+  if (BGM.audio && !BGM.buffer) { const prevStatus = $("status").textContent; setStatus(`「${BGM.title}」を読み込み中…`); loadLoop(BGM).then(() => { setStatus(prevStatus); newGame(m, true); }).catch(() => setStatus("曲ファイルを読み込めませんでした。", true)); return; }
   game = { phase: "wait", okSince: null, startT: null, score: 0, rate: RATE0, badSince: null, badState: null, fx: [], lastSec: 0, finished: false, reason: "", endT: null, check: null };
   $("titlePanel").hidden = true; $("resultPanel").hidden = true; $("controls").hidden = true;
   $("stage").scrollIntoView({ behavior: "smooth", block: "center" });

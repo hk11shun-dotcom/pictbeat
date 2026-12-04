@@ -645,13 +645,13 @@ function newGame(m, rolled) {
   if (!rolled) rollRandom();
   // 曲ファイルの読み込みが終わっていなければ、終わってから始める
   if (SONG.endless && BGM.audio && !BGM.buffer) {
-    setStatus(`「${BGM.title}」を読み込み中…`);
-    loadSongAudio(BGM).then(() => newGame(m, true)).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
+    const prevStatus = $("status").textContent; setStatus(`「${BGM.title}」を読み込み中…`);
+    loadSongAudio(BGM).then(() => { setStatus(prevStatus); newGame(m, true); }).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
     return;
   }
   if (SONG.audio && !SONG.buffer && !songBuffer) {
-    setStatus(`「${SONG.title}」の曲を読み込み中…`);
-    loadSongAudio(SONG).then(() => newGame(m, true)).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
+    const prevStatus = $("status").textContent; setStatus(`「${SONG.title}」の曲を読み込み中…`);
+    loadSongAudio(SONG).then(() => { setStatus(prevStatus); newGame(m, true); }).catch(() => setStatus("曲ファイルを読み込めませんでした。通信を確認してもう一度お試しください。", true));
     return;
   }
   const spb = SONG.endless ? 60 / ENDLESS_RULE.bpm1 : 60 / SONG_BPM();
@@ -807,6 +807,7 @@ function judge(n, grade, t) {
         const st = songTime();
         const before = G.hp;
         G.hp = Math.max(0, G.hp - dmg); G.hitT = st;
+        window.pictSfx?.hit(actx, G.bus, grade === "PERFECT"); // ダメージ音（PERFECTは金属っぽい響きつき）
         G.fx.push({ kind: "dmg", t: st, value: dmg, grade });
         // PERFECT のときは体力ゲージの減ったところに黄色い衝撃
         if (grade === "PERFECT") G.fx.push({ kind: "impact", t: st, x: 160 + 540 * G.hp / BOSS_HP, y: 42 });
