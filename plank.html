@@ -29,6 +29,11 @@ h1 span { color: var(--accent); }
 .menulink { color: var(--fg); font-weight: 700; text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px; font-size: .85rem; }
 .menulink:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .stage { position: relative; width: min(100%, calc(80svh * 9 / 16)); max-width: 100%; aspect-ratio: 9 / 16; margin: 0 auto; background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+/* 横向き：16:9 の画面いっぱいにカメラ。上の得点欄は少し小さく */
+body.land .wrap { max-width: 1100px; }
+body.land .stage { width: min(100%, calc(86svh * 16 / 9)); aspect-ratio: 16 / 9; }
+body.land .panelover { gap: 6px; padding: 12px 20px; overflow: auto; justify-content: safe center; }
+body.land .result-title { font-size: 2rem; } body.land .result-score { font-size: 1.8rem; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .panelover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; background: rgba(13,17,36,.84); }
 .logo { font-family: var(--font-display); font-size: clamp(1.8rem, 9vw, 2.6rem); line-height: 1.1; }
@@ -116,7 +121,9 @@ details ul { padding-left: 1.2em; margin: 6px 0; }
 
 <script type="module">
 // ---------- 数値 ----------
-const W = 720, H = 1280;
+// 縦向き 720×1280、横向き 1280×720（どちらもカメラは画面いっぱい）。HS は上の得点欄の縮め方
+let LAND = false, W = 720, H = 1280, HS = 1;
+const HUD_B = () => 210 * HS;                    // 得点欄の下の端
 const BEST_KEY = "pictgate.best.plank";
 const START_HOLD = 1.0;          // プランクの形をこの秒数続けたらスタート
 const RATE0 = 100, RATE_UP = 50, RATE_STEP = 10; // 1秒あたりの得点：100点から、10秒ごとに+50
@@ -133,6 +140,12 @@ const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh
 
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
+function applyLayout(land) {
+  LAND = land; W = land ? 1280 : 720; H = land ? 720 : 1280; HS = land ? 0.72 : 1;
+  cv.width = W; cv.height = H; document.body.classList.toggle("land", land);
+}
+const landQuery = window.matchMedia("(orientation: landscape)");
+applyLayout(landQuery.matches);
 const video = document.createElement("video");
 video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", ""); video.setAttribute("muted", "");
 Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
@@ -362,12 +375,14 @@ function centerText(text, size, y, color, sub) {
 // 正面から見たプランクのお手本（頭・肩・前腕）
 function drawGuide(color, alpha) {
   g.save(); g.globalAlpha = alpha; g.strokeStyle = color; g.fillStyle = color; g.lineCap = "round"; g.lineJoin = "round";
-  const cx = W / 2, hy = 540;
+  // 縦向きはそのまま、横向きは縮めて画面の真ん中に
+  g.translate(W / 2, LAND ? 160 : 470); if (LAND) g.scale(0.85, 0.85);
+  const cx = 0, hy = 70;
   g.beginPath(); g.arc(cx, hy, 70, 0, Math.PI * 2); g.fill();
   g.lineWidth = 46;
-  g.beginPath(); g.moveTo(cx - 190, 650); g.lineTo(cx + 190, 650); g.stroke();
-  g.beginPath(); g.moveTo(cx - 190, 650); g.lineTo(cx - 220, 900); g.lineTo(cx - 90, 1030); g.stroke();
-  g.beginPath(); g.moveTo(cx + 190, 650); g.lineTo(cx + 220, 900); g.lineTo(cx + 90, 1030); g.stroke();
+  g.beginPath(); g.moveTo(cx - 190, 180); g.lineTo(cx + 190, 180); g.stroke();
+  g.beginPath(); g.moveTo(cx - 190, 180); g.lineTo(cx - 220, 430); g.lineTo(cx - 90, 560); g.stroke();
+  g.beginPath(); g.moveTo(cx + 190, 180); g.lineTo(cx + 220, 430); g.lineTo(cx + 90, 560); g.stroke();
   g.restore();
 }
 function drawBody(J, state) {
@@ -388,16 +403,18 @@ function drawBody(J, state) {
   }
 }
 function drawHud(G, t) {
-  g.fillStyle = "rgba(13,17,36,.88)"; g.fillRect(0, 0, W, 210);
+  g.fillStyle = "rgba(13,17,36,.88)"; g.fillRect(0, 0, W, HUD_B());
+  g.save(); g.scale(HS, HS); const R = W / HS - 26;   // 右端（縮めた座標で）
   const el = G.phase === "play" ? t - G.startT : G.phase === "over" ? G.time : 0;
   g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.fillText("キープ", 30, 50);
   g.fillStyle = "#eef2fb"; g.font = FONT(64); g.fillText(`${el.toFixed(1)}秒`, 26, 124);
-  g.textAlign = "right"; g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.fillText("SCORE", 694, 50);
-  g.fillStyle = "#ffd23f"; g.font = FONT(64); g.fillText(fmt(G.score), 694, 124);
-  g.fillStyle = "#7fe7ff"; g.font = FONT(26); g.fillText(`1秒 +${G.rate}点`, 694, 172);
+  g.textAlign = "right"; g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.fillText("SCORE", R, 50);
+  g.fillStyle = "#ffd23f"; g.font = FONT(64); g.fillText(fmt(G.score), R, 124);
+  g.fillStyle = "#7fe7ff"; g.font = FONT(26); g.fillText(`1秒 +${G.rate}点`, R, 172);
   g.textAlign = "left"; g.fillStyle = "#9aa4c2"; g.font = FONT(22);
   const toNext = RATE_STEP - (el % RATE_STEP);
   if (G.phase === "play") g.fillText(`あと${toNext.toFixed(0)}秒で +${RATE_UP}点アップ`, 30, 172);
+  g.restore();
 }
 function drawFx(G, t) {
   G.fx = G.fx.filter(f => t - f.t < 1.6);
@@ -405,11 +422,11 @@ function drawFx(G, t) {
     const k = t - f.t;
     if (f.kind === "plus" && k < 0.9) {
       g.save(); g.globalAlpha = 1 - k / 0.9; g.font = FONT(40); g.textAlign = "right"; g.textBaseline = "middle";
-      g.lineWidth = 8; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(`+${f.value}`, 694, 250 - k * 50);
-      g.fillStyle = "#ffd23f"; g.fillText(`+${f.value}`, 694, 250 - k * 50); g.restore();
+      g.lineWidth = 8; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(`+${f.value}`, W - 26, HUD_B() + 40 - k * 50);
+      g.fillStyle = "#ffd23f"; g.fillText(`+${f.value}`, W - 26, HUD_B() + 40 - k * 50); g.restore();
     }
     if (f.kind === "big" && k < 1.4) {
-      g.save(); g.globalAlpha = k < 1.0 ? 1 : 1 - (k - 1.0) / 0.4; centerText(f.text, 76, 330, "#ffd23f", f.sub); g.restore();
+      g.save(); g.globalAlpha = k < 1.0 ? 1 : 1 - (k - 1.0) / 0.4; centerText(f.text, 76, LAND ? 250 : 330, "#ffd23f", f.sub); g.restore();
     }
   }
 }
@@ -443,12 +460,12 @@ function frame() {
   if (J) drawBody(J, (G.phase === "over" ? G.badState : chk).state);
   drawHud(G, t);
   drawFx(G, t);
-  if (mode === "demo") { g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", 20, 222); }
+  if (mode === "demo") { g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", 20, HUD_B() + 12); }
 
   if (G.phase === "wait") {
     const hold = G.okSince == null ? 0 : Math.min(1, (t - G.okSince) / START_HOLD);
-    centerText("プランクの姿勢になろう", 46, 300, "#eef2fb", chk.msg);
-    if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(0, 210, W * hold, 12); }
+    centerText("プランクの姿勢になろう", 46, LAND ? 205 : 300, "#eef2fb", chk.msg);
+    if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(0, HUD_B(), W * hold, 12); }
   } else if (G.phase === "play") {
     // くずれゲージ（赤）：いっぱいになるとアウト
     const bad = G.badSince == null ? 0 : Math.min(1, (t - G.badSince) / TOL.outSec);
@@ -456,8 +473,8 @@ function frame() {
     g.fillStyle = bad > 0 ? "#ff5d6c" : "#3ddc97"; g.fillRect(0, H - 22, bad > 0 ? W * bad : W, 22);
     if (bad > 0) centerText(G.badState.msg, 56, H - 120, "#ff5d6c");
   } else if (G.phase === "over") {
-    g.fillStyle = "rgba(13,17,36,.5)"; g.fillRect(0, 210, W, H - 210);
-    centerText("アウト！", 110, 620, "#ff5d6c", G.badState ? G.badState.msg : "");
+    g.fillStyle = "rgba(13,17,36,.5)"; g.fillRect(0, HUD_B(), W, H - HUD_B());
+    centerText("アウト！", 110, LAND ? 400 : 620, "#ff5d6c", G.badState ? G.badState.msg : "");
   }
   if ($("debug").checked && chk.d) {
     const d = chk.d, f2 = (v) => v == null ? "-" : v.toFixed(2);
@@ -465,6 +482,14 @@ function frame() {
     g.fillText(`ひじ下${f2(d.elbowDown)} 腰上${f2(d.hipUp)}(>${TOL.up}) 腰下${f2(d.hipBelow)}(>${TOL.belly}) U字${d.inU ? "IN" : "-"} 腰見え${f2(d.hipVis)}(>=${TOL.vis})`, 16, H - 60);
   }
 }
+// 向きが変わったら配置を切り替える（判定は毎フレームの位置関係なので、キープ中もそのまま続く）
+function onOrientation() {
+  if (landQuery.matches === LAND) return;
+  applyLayout(landQuery.matches);
+  if (!game) drawAttract();
+}
+if (landQuery.addEventListener) landQuery.addEventListener("change", onOrientation); else landQuery.addListener(onOrientation);
+window.addEventListener("resize", onOrientation);
 function drawAttract() {
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
   drawGuide("#ffd23f", 0.5);

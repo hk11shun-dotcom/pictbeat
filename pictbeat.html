@@ -40,6 +40,11 @@ h1 span { color: var(--accent); }
   position: relative; width: min(100%, calc(80svh * 9 / 16)); max-width: 100%; aspect-ratio: 9 / 16;
   margin: 0 auto; background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
 }
+/* 横向き：16:9 の画面。左にボスとノーツのレーン、右に大きくカメラ */
+body.land .wrap { max-width: 1100px; }
+body.land .stage { width: min(100%, calc(86svh * 16 / 9)); aspect-ratio: 16 / 9; }
+body.land .panelover { gap: 6px; padding: 12px 20px; overflow: auto; justify-content: safe center; }
+body.land .result-title { font-size: 2rem !important; } body.land .result-score { font-size: 1.8rem; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .panelover {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -321,16 +326,28 @@ let ACCEPT = 0.8;            // 判定枠に届く何秒前から受け付ける
 const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
-const W = 720, H = 1280;
-// ノーツのレーンを大きく、カメラは下半分（shun依頼）
+// ノーツのレーンを大きく、カメラは下（shun依頼）。
+// 横向きは 1280×720：ボスとレーンの欄（720×950）を PS 倍に縮めて左に置き、右に大きくカメラ
+const PW = 720;                                   // ボスとレーンの欄の幅（縮める前）
 const LANE = { y: 150, h: 800 }, JUDGE_X = 158, CARD = { w: 280, h: 680 };
-const CAM = { x: 0, y: 960, w: 720, h: 320 };
-const GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 }; // お手本を描く範囲（カメラ枠内の座標）
+const LAYOUT_PORT = { W: 720, H: 1280, PS: 1, CAM: { x: 0, y: 960, w: 720, h: 320 } };
+const LAYOUT_LAND = { W: 1280, H: 720, PS: 720 / 950, CAM: { x: 552, y: 0, w: 728, h: 720 } };
+let LAND = false, W = 720, H = 1280, PS = 1, CAM = { ...LAYOUT_PORT.CAM }, GUIDE_BOX = null; // GUIDE_BOX: お手本を描く範囲（カメラ枠内の座標）
+const camCX = () => CAM.x + CAM.w / 2;
 const ENEMY = { x: 80, y: 80, r: 50 };
-const ghost = document.createElement("canvas"); ghost.width = CAM.w; ghost.height = CAM.h; const ghostG = ghost.getContext("2d");
+const ghost = document.createElement("canvas"); const ghostG = ghost.getContext("2d");
 
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
+function applyLayout(land) {
+  const L = land ? LAYOUT_LAND : LAYOUT_PORT;
+  LAND = land; W = L.W; H = L.H; PS = L.PS; CAM = { ...L.CAM };
+  GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 };
+  cv.width = W; cv.height = H; ghost.width = CAM.w; ghost.height = CAM.h;
+  document.body.classList.toggle("land", land);
+}
+const landQuery = window.matchMedia("(orientation: landscape)");
+applyLayout(landQuery.matches);
 const video = document.createElement("video");
 video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", ""); video.setAttribute("muted", "");
 // iPhone の Safari は画面に置いていない video だと映像が更新されないことがあるので、見えない形で置いておく
@@ -453,7 +470,7 @@ function matchPose(J, target) {
 // カメラ映像をカメラ枠に収める（はみ出さず全身が見えるように contain）
 function camFit() {
   const vw = video.videoWidth, vh = video.videoHeight;
-  const s = Math.min(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s;
+  const s = (LAND ? Math.max : Math.min)(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; // 横向きはカメラ枠いっぱい（はみ出しは切る）
   return { dx: CAM.x + (CAM.w - dw) / 2, dy: CAM.y + (CAM.h - dh) / 2, dw, dh };
 }
 function toJoints(lm) {
@@ -492,7 +509,7 @@ function demoJoints(t) {
     let d = ((next ? next[key] : prev[key]) - prev[key]) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
     ang[key] = prev[key] + d * k + Math.sin(t * 3 + key.length * 1.7 + key.charCodeAt(1)) * 4;
   }
-  const S = CAM.h * 0.3, cx = W / 2, top = CAM.y + CAM.h * 0.2 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
+  const S = CAM.h * 0.3, cx = camCX(), top = CAM.y + CAM.h * 0.2 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
   const T = (x, y) => ({ x: cx + x * S, y: top + y * S });
   const dir = (deg, len, p) => ({ x: p.x + Math.cos(deg * Math.PI / 180) * len * S, y: p.y - Math.sin(deg * Math.PI / 180) * len * S });
   const J = { nose: T(0, -0.25), LS: T(-0.16, 0.1), RS: T(0.16, 0.1), LH: T(-0.1, 1.0), RH: T(0.1, 1.0) };
@@ -724,7 +741,7 @@ const comboBase = (combo) => PTS.PERFECT + BASE_UP * Math.floor(combo / COMBO_ST
 const songTime = () => game.t0 == null ? -PREP_SEC - 1 : actx.currentTime - game.t0;
 
 function judge(n, grade, t) {
-  n.grade = grade; n.gradeT = t; n.gradeX = JUDGE_X + Math.max(0, n.time - t) * (W - JUDGE_X) / APPROACH;
+  n.grade = grade; n.gradeT = t; n.gradeX = JUDGE_X + Math.max(0, n.time - t) * (PW - JUDGE_X) / APPROACH;
   const G = game; G.counts[grade]++;
   if (grade === "BAD") {
     G.combo = 0;
@@ -952,7 +969,7 @@ function drawFever(t) {
   const G = game, stage = $("stage");
   if (G.feverT == null) { if (stage.style.boxShadow) stage.style.boxShadow = ""; return; }
   const now = performance.now() / 1000, pulse = 0.7 + 0.3 * Math.sin(now * Math.PI * 2 / (G.curSpb || 0.5)), h = (now * 160) % 360;
-  const boxes = [[0, LANE.y, W, LANE.h], [CAM.x, CAM.y, CAM.w, CAM.h]];
+  const boxes = [[0, LANE.y * PS, PW * PS, LANE.h * PS], [CAM.x, CAM.y, CAM.w, CAM.h]];
   g.save();
   // 枠の外側だけに描く（枠の中は切り抜く）
   g.beginPath(); g.rect(0, 0, W, H); for (const [x, y, w, hh] of boxes) g.rect(x, y, w, hh); g.clip("evenodd");
@@ -964,14 +981,14 @@ function drawFever(t) {
   }
   g.restore();
   // HUDの文字は虹色の上でも読めるよう、上からもう一度描く
-  drawHud(t);
+  g.save(); g.scale(PS, PS); drawHud(t); g.restore();
   // ゲーム画面のまわり（ページ側）にも虹色の光
   const c = (d) => `hsl(${(h + d) % 360}, 100%, 60%)`;
   stage.style.boxShadow = `0 0 ${18 + 14 * pulse}px ${6 + 6 * pulse}px ${c(0)}, 0 0 ${50 + 30 * pulse}px ${16 + 10 * pulse}px ${c(120)}, 0 0 ${90 + 40 * pulse}px ${24 + 12 * pulse}px ${c(240)}`;
 }
 function drawEndlessHud(t) {
   const G = game;
-  g.fillStyle = G.feverT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
+  g.fillStyle = G.feverT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, LANE.y - 6);
   // ライフ（ハート3個）。減った直後のハートは揺れて消える。残り1個はドキドキ
   const since = t - G.lifeLostT, danger = G.lives === 1 && G.overT == null;
   for (let i = 0; i < ENDLESS_RULE.lives; i++) {
@@ -1009,7 +1026,7 @@ function drawEndlessHud(t) {
 function drawHud(t) {
   const G = game;
   if (SONG.endless) { drawEndlessHud(t); return; }
-  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, W, LANE.y - 6);
+  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, LANE.y - 6);
   drawEnemy(t);
   // HP バー
   G.hpShown += (G.hp - G.hpShown) * 0.15;
@@ -1028,14 +1045,14 @@ function drawHud(t) {
 
 function drawLane(t) {
   const G = game;
-  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, LANE.y, W, LANE.h);
+  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, LANE.y, PW, LANE.h);
   // 拍の目盛り（拍ごとに流れる線）
-  const speed = (W - JUDGE_X) / APPROACH;
+  const speed = (PW - JUDGE_X) / APPROACH;
   let lastBeat = null;
   for (let i = Math.max(0, G.beats.length - 64); i < G.beats.length; i++) {
     const bt = G.beats[i];
     if (bt.time <= t) lastBeat = bt;
-    const x = JUDGE_X + (bt.time - t) * speed; if (x < JUDGE_X || x > W) continue;
+    const x = JUDGE_X + (bt.time - t) * speed; if (x < JUDGE_X || x > PW) continue;
     g.fillStyle = bt.b % 4 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)";
     g.fillRect(x - 1.5, LANE.y + 10, 3, LANE.h - 20);
   }
@@ -1077,6 +1094,7 @@ function drawFx(t) {
   G.fx = G.fx.filter(f => t - f.t < 1.6);
   for (const f of G.fx) {
     const k = (t - f.t);
+    g.save(); if (f.kind !== "level") g.scale(PS, PS); // level だけカメラの上、ほかはボスとレーンの欄の中
     if (f.kind === "beam" && k < 0.25) {
       const p = k / 0.25, sx = JUDGE_X, sy = LANE.y + 20, ex = ENEMY.x, ey = ENEMY.y;
       const x = sx + (ex - sx) * p, y = sy + (ey - sy) * p;
@@ -1097,7 +1115,7 @@ function drawFx(t) {
     if (f.kind === "spurt" && k >= 0 && k < 0.3) {
       // 「白い人型に重なろう」と同じ位置に0.3秒だけ
       const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1;
-      g.save(); g.translate(W / 2, LANE.y + LANE.h * 0.4); g.scale(s, s); g.translate(-W / 2, -(LANE.y + LANE.h * 0.4));
+      g.save(); g.translate(PW / 2, LANE.y + LANE.h * 0.4); g.scale(s, s); g.translate(-PW / 2, -(LANE.y + LANE.h * 0.4));
       centerText("ラストスパート！", 72, LANE.y + LANE.h * 0.4, "#ff3b3b"); g.restore();
     }
     if (f.kind === "dmg" && k < 0.8) {
@@ -1107,7 +1125,7 @@ function drawFx(t) {
     if (f.kind === "level" && k >= 0 && k < 1.5 && G.overT == null) {
       g.save(); g.globalAlpha = k < 1.1 ? 1 : 1 - (k - 1.1) / 0.4;
       const s = k < 0.12 ? 0.6 + k / 0.12 * 0.4 : 1;
-      g.translate(W / 2, CAM.y + 80); g.scale(s, s);
+      g.translate(camCX(), CAM.y + 80); g.scale(s, s);
       g.font = FONT(58); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = "#ffd23f"; g.fillText(f.text, 0, 0);
       g.font = FONT(32); g.lineWidth = 7; g.strokeText(f.sub, 0, 56); g.fillStyle = "#7fe7ff"; g.fillText(f.sub, 0, 56);
@@ -1115,37 +1133,41 @@ function drawFx(t) {
     }
     if (f.kind === "judge" && k < 0.7) {
       const s = k < 0.08 ? 0.7 + k / 0.08 * 0.4 : 1.1 - Math.min(0.1, (k - 0.08));
-      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(W / 2 + 80, LANE.y + LANE.h / 2 - 20); g.scale(s, s);
+      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(PW / 2 + 80, LANE.y + LANE.h / 2 - 20); g.scale(s, s);
       g.font = FONT(76); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.grade, 0, 0);
       g.fillStyle = COLORS[f.grade]; g.fillText(f.grade, 0, 0);
       g.font = FONT(26); g.lineWidth = 6; g.strokeText(`一致度 ${f.score}%`, 0, 64); g.fillStyle = "#eef2fb"; g.fillText(`一致度 ${f.score}%`, 0, 64);
       g.restore();
     }
+    g.restore();
   }
   if (G.overT != null) {
     const k = t - G.overT;
     g.save(); g.globalAlpha = Math.max(0, Math.min(1, k / 0.3));
     g.fillStyle = "rgba(13,17,36,.55)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
+    g.scale(PS, PS);
     g.font = FONT(80); g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, LANE.y + LANE.h * 0.45);
-    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, LANE.y + LANE.h * 0.45); g.restore();
+    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", PW / 2, LANE.y + LANE.h * 0.45);
+    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", PW / 2, LANE.y + LANE.h * 0.45); g.restore();
   }
   if (G.defeatT != null && t - G.defeatT < 1.6) {
     const k = t - G.defeatT;
     g.save(); g.globalAlpha = k < 1.2 ? 1 : 1 - (k - 1.2) / 0.4;
     g.font = FONT(66); g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", W / 2, CAM.y + 220);
-    g.fillStyle = "#ffd23f"; g.fillText("ボス撃破！", W / 2, CAM.y + 220); g.restore();
+    g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", camCX(), CAM.y + 220);
+    g.fillStyle = "#ffd23f"; g.fillText("ボス撃破！", camCX(), CAM.y + 220); g.restore();
   }
 }
 
 function centerText(text, size, y, color, sub) {
   g.font = FONT(size); g.textAlign = "center"; g.textBaseline = "middle";
-  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, W / 2, y);
-  g.fillStyle = color; g.fillText(text, W / 2, y);
-  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, W / 2, y + size * 0.85); g.fillStyle = "#eef2fb"; g.fillText(sub, W / 2, y + size * 0.85); }
+  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, PW / 2, y);
+  g.fillStyle = color; g.fillText(text, PW / 2, y);
+  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, PW / 2, y + size * 0.85); g.fillStyle = "#eef2fb"; g.fillText(sub, PW / 2, y + size * 0.85); }
 }
+// ボスとレーンの欄の中に出す文字（横向きでは縮めた欄に合わせる）
+function panelText(...a) { g.save(); g.scale(PS, PS); centerText(...a); g.restore(); }
 
 function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
@@ -1161,7 +1183,7 @@ function frame() {
   // カメラ / デモ背景
   if (mode !== "demo" && video.readyState >= 2 && video.videoWidth) {
     const f = camFit();
-    g.save();
+    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip();
     if (mirror) { g.translate(f.dx + f.dw, f.dy); g.scale(-1, 1); g.drawImage(video, 0, 0, f.dw, f.dh); }
     else g.drawImage(video, f.dx, f.dy, f.dw, f.dh);
     g.restore();
@@ -1176,7 +1198,7 @@ function frame() {
   } else if (mode === "demo") {
     const grd = g.createLinearGradient(0, CAM.y, 0, H); grd.addColorStop(0, "#141a33"); grd.addColorStop(1, "#232c55");
     g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
-    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", 20, CAM.y + 16);
+    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", CAM.x + 20, CAM.y + 16);
     joints = demoJoints(t);
     if (!G.finished && G.overT == null) updateJudging(joints, t);
   }
@@ -1204,22 +1226,25 @@ function frame() {
   // 自分の棒人間（いちばん近いノーツとの一致を色で表示）
   if (joints) {
     let focus = G.notes.find(n => !n.grade); if (focus && focus.time - t > APPROACH) focus = null;
+    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip();
     drawSkeleton(joints, focus ? matchPose(joints, POSES[focus.pose]).per : undefined);
+    g.restore();
   }
-  drawHud(t); drawLane(t); drawFx(t);
+  g.save(); g.scale(PS, PS); g.beginPath(); g.rect(0, 0, PW, LANE.y + LANE.h); g.clip(); drawHud(t); drawLane(t); g.restore(); // 横向きでカードがカメラにはみ出さないよう切る
+  drawFx(t);
   if (SONG.endless) drawFever(t);
 
   // 開始前の案内とカウント
   if (G.phase === "position") {
     const hold = G.okSince == null ? 0 : Math.min(1, (actx.currentTime - G.okSince) / POS_HOLD);
-    centerText("白い人型に重なろう", 50, LANE.y + LANE.h * 0.4, "#eef2fb", pos.msg);
+    panelText("白い人型に重なろう", 50, LANE.y + LANE.h * 0.4, "#eef2fb", pos.msg);
     g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
-    g.fillText("画面をタップすると、このまま始めます", W / 2, H - 40);
+    g.fillText("画面をタップすると、このまま始めます", camCX(), H - 40);
     if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    centerText(String(Math.ceil(-t)), 120, LANE.y + LANE.h * 0.45, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
-  } else if (t < 4 * G.spb) centerText("READY", 90, LANE.y + LANE.h * 0.45, "#eef2fb");
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); centerText(n === 1 ? "GO!" : String(n - 1), 120, LANE.y + LANE.h * 0.45, "#ffd23f"); }
+    panelText(String(Math.ceil(-t)), 120, LANE.y + LANE.h * 0.45, "#ffd23f", mode === "demo" ? "まもなくスタート" : "その場所でスタート！");
+  } else if (t < 4 * G.spb) panelText("READY", 90, LANE.y + LANE.h * 0.45, "#eef2fb");
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); panelText(n === 1 ? "GO!" : String(n - 1), 120, LANE.y + LANE.h * 0.45, "#ffd23f"); }
   // 進行バー
   if (Number.isFinite(G.endTime)) {
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
@@ -1228,6 +1253,14 @@ function frame() {
 
   if (!G.finished && (t > G.endTime || (G.overT != null && t > G.overT + 1.6))) finish();
 }
+// 向きが変わったら配置を切り替える（判定は角度なので、プレイ中もそのまま続けられる）
+function onOrientation() {
+  if (landQuery.matches === LAND) return;
+  applyLayout(landQuery.matches);
+  if (!game) drawAttract();
+}
+if (landQuery.addEventListener) landQuery.addEventListener("change", onOrientation); else landQuery.addListener(onOrientation);
+window.addEventListener("resize", onOrientation);
 function startLoop() { if (!rafOn) { rafOn = true; requestAnimationFrame(frame); } }
 
 // タイトル画面の背景（ノーツの見本）
@@ -1235,7 +1268,7 @@ function drawAttract() {
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
   const keys = ["banzai", "star", "crossR", "squat", "legL"];
   keys.forEach((k, i) => {
-    const x = 70 + i * 150, y = 1150;
+    const x = W / 2 + (i - 2) * (LAND ? 220 : 150), y = LAND ? 560 : 1150;
     roundRect(x - 65, y - 85, 130, 170, 14); g.fillStyle = "rgba(255,210,63,.9)"; g.fill();
     drawPictogram(g, POSES[k].angles, { x: x - 58, y: y - 80, w: 116, h: 160 }, "#1a1400");
   });

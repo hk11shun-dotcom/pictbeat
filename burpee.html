@@ -28,6 +28,7 @@ h1 span { color: var(--accent); }
 /* 横向き：16:9 の画面。左にボスとステップ、右に大きくカメラ */
 body.land .wrap { max-width: 1100px; }
 body.land .panelover { gap: 4px; padding: 12px 20px; overflow: auto; justify-content: safe center; }
+body.land .result-title { font-size: 2rem; } body.land .result-score { font-size: 1.8rem; }
 body.land .logo { font-size: 1.8rem; }
 body.land .stage { width: min(100%, calc(86svh * 16 / 9)); aspect-ratio: 16 / 9; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -175,7 +176,7 @@ function tone(freq, dur, peak = 0.2, type = "sine", delay = 0) {
 
 // ---------- 体の位置 ----------
 function camFit() {
-  const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s;
+  const vw = video.videoWidth, vh = video.videoHeight, s = (LAND ? Math.max : Math.min)(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; // 横向きはカメラ枠いっぱい（はみ出しは切る）
   return { dx: CAM.x + (CAM.w - dw) / 2, dy: CAM.y + (CAM.h - dh) / 2, dw, dh };
 }
 function toJoints(lm) {
@@ -526,7 +527,7 @@ function frame() {
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
   if (mode === "camera" && video.readyState >= 2 && video.videoWidth) {
     const f = camFit();
-    g.save(); g.translate(f.dx + f.dw, f.dy); g.scale(-1, 1); g.drawImage(video, 0, 0, f.dw, f.dh); g.restore();
+    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); g.translate(f.dx + f.dw, f.dy); g.scale(-1, 1); g.drawImage(video, 0, 0, f.dw, f.dh); g.restore();
     g.fillStyle = "rgba(13,17,36,.3)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
     if (video.currentTime !== lastVideoTime && landmarker) {
       lastVideoTime = video.currentTime;
@@ -557,7 +558,7 @@ function frame() {
     if (G.hp === 0 && G.defeatT != null && t - G.defeatT > 0.5) finish(G, t);
     else if (t >= TIME_LIMIT) finish(G, t);
   }
-  if (joints) drawSkeleton(joints, G.phase === "play" && G.holdSince != null ? "#3ddc97" : "#ffffff");
+  if (joints) { g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); drawSkeleton(joints, G.phase === "play" && G.holdSince != null ? "#3ddc97" : "#ffffff"); g.restore(); }
   // 基準の線（立ったときの頭・腕立ての目安・ジャンプライン）。いまやるステップの線を太く目立たせる
   if (G.base && G.phase !== "position") drawGuideLines(G, t);
   g.save(); g.scale(PS, PS); drawHud(G, Math.max(0, t)); drawCards(G, t); g.restore();

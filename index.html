@@ -73,6 +73,15 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .slot[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--fg); }
 .slot.ready span { font-family: var(--font-display); font-weight: 400; font-size: .8rem; }
 @media (prefers-reduced-motion: reduce) { .start:active, .play:active { transform: none; } }
+/* 横向き：説明を左、6つの枠を右に並べる */
+@media (orientation: landscape) and (min-width: 600px) {
+  .screen.menu { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .menubar { grid-column: 1 / -1; }
+  .info canvas { width: auto; max-height: 38svh; align-self: center; }
+  .slots { gap: 10px; }
+  .title .logo-art { width: min(60%, 360px); }
+  .start { margin-bottom: 4vh; }
+}
 </style>
 
 <section class="screen title" id="title">
