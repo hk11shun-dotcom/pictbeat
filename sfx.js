@@ -1,4 +1,4 @@
-// 効果音（すべてのページで共通）
+// 効果音と、ゲーム中の画面の広さ（すべてのページで共通）
 //  ・ボタン「ジョン」：深く響くオリジナルの合成音。スタート系のボタンは高い音
 //  ・ボスへのダメージ「ドガッ」：pictSfx.hit(ゲームの音の出口, …) で鳴らす
 // 押したボタンやリンクで別のページへ移るときは、音が聞こえるよう少しだけ待ってから移る。
@@ -82,6 +82,17 @@
   }
   function go(url) { setTimeout(() => { location.href = url; }, 260); }
   window.pictSfx = { jon, hit, go };
+  // ゲーム中は画面を広く：スタートのボタン（#controls）が隠れているあいだ、見出し・設定・遊び方などを隠す
+  document.addEventListener("DOMContentLoaded", () => {
+    const ctl = document.getElementById("controls"); if (!ctl) return;
+    const sync = () => document.body.classList.toggle("playing", ctl.hidden);
+    new MutationObserver(sync).observe(ctl, { attributes: true, attributeFilter: ["hidden"] }); sync();
+    const st = document.createElement("style");
+    st.textContent = `body.playing header, body.playing details, body.playing .status { display: none !important; }
+      body.playing { padding: 4px 0; }
+      body.playing .stage, body.land.playing .stage { width: min(100%, calc(98svh * var(--ar, 0.5625))); border-radius: 10px; }`;
+    document.head.appendChild(st);
+  });
   // ボタンとリンクを押したら鳴らす（キャンバスのタップなどは対象外）。スタート系は高い音
   const HIGH = "#btnStart, #btnPlay, #btnCam, #btnDemo, [data-sfx=high]";
   document.addEventListener("click", (e) => {

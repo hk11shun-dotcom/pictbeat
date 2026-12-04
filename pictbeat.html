@@ -6,6 +6,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
 <script src="sfx.js"></script>
+<script src="boss.js"></script>
 <style>
 /* Layout: phone-first arcade screen. A 9:16 game canvas (HUD + note lane on top, camera below) with buttons and settings under it. Single dark look on purpose (game screen). */
 :root {
@@ -38,12 +39,12 @@ h1 span { color: var(--accent); }
 .menulink:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .stage {
-  position: relative; width: min(100%, calc(80svh * 9 / 16)); max-width: 100%; aspect-ratio: 9 / 16;
+  position: relative; width: min(100%, calc(80svh * var(--ar, 0.5625))); max-width: 100%; aspect-ratio: 9 / 16;
   margin: 0 auto; background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
 }
 /* 横向き：16:9 の画面。左にボスとノーツのレーン、右に大きくカメラ */
 body.land .wrap { max-width: 1100px; }
-body.land .stage { width: min(100%, calc(86svh * 16 / 9)); aspect-ratio: 16 / 9; }
+body.land .stage { width: min(100%, calc(86svh * var(--ar, 1.778))); }
 body.land .panelover { gap: 6px; padding: 12px 20px; overflow: auto; justify-content: safe center; }
 body.land .result-title { font-size: 2rem !important; } body.land .result-score { font-size: 1.8rem; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -350,22 +351,27 @@ const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 60
 // ノーツのレーンを大きく、カメラは下（shun依頼）。
 // 横向きは 1280×720：ボスとレーンの欄（720×950）を PS 倍に縮めて左に置き、右に大きくカメラ
 const PW = 720;                                   // ボスとレーンの欄の幅（縮める前）
-const LANE = { y: 150, h: 800 }, JUDGE_X = 158, CARD = { w: 280, h: 680 };
+const LANE = { y: 210, h: 740 }, JUDGE_X = 158, CARD = { w: 280, h: 680 }; // 上の 0〜204 はボスと得点の欄
 const LAYOUT_PORT = { W: 720, H: 1280, PS: 1, CAM: { x: 0, y: 960, w: 720, h: 320 } };
 const LAYOUT_LAND = { W: 1280, H: 720, PS: 720 / 950, CAM: { x: 552, y: 0, w: 728, h: 720 } };
 let LAND = false, W = 720, H = 1280, PS = 1, CAM = { ...LAYOUT_PORT.CAM }, GUIDE_BOX = null; // GUIDE_BOX: お手本を描く範囲（カメラ枠内の座標）
 const camCX = () => CAM.x + CAM.w / 2;
-const ENEMY = { x: 80, y: 80, r: 50 };
+const ENEMY = { x: 105, y: 112, r: 78 };   // ボス（大きめ。表情は boss.js）
+const HPBAR = { x: 210, y: 40, w: 490, h: 28 };
 const ghost = document.createElement("canvas"); const ghostG = ghost.getContext("2d");
 
 const $ = (id) => document.getElementById(id);
 const cv = $("game"), g = cv.getContext("2d");
+// 縦向きは画面の縦長さに合わせてキャンバスを縦にのばす（720×1280〜1560。のびたぶんはカメラが大きくなる）
+const portH = () => Math.round(Math.min(1560, Math.max(1280, 720 * innerHeight / Math.max(1, innerWidth))));
+function fitStage() { const st = document.getElementById("stage"); st.style.aspectRatio = `${W} / ${H}`; st.style.setProperty("--ar", String(W / H)); }
 function applyLayout(land) {
   const L = land ? LAYOUT_LAND : LAYOUT_PORT;
-  LAND = land; W = L.W; H = L.H; PS = L.PS; CAM = { ...L.CAM };
+  LAND = land; W = L.W; H = land ? L.H : portH(); PS = L.PS; CAM = { ...L.CAM };
+  if (!land) CAM.h = H - CAM.y;
   GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 };
   cv.width = W; cv.height = H; ghost.width = CAM.w; ghost.height = CAM.h;
-  document.body.classList.toggle("land", land);
+  document.body.classList.toggle("land", land); fitStage();
 }
 const landQuery = window.matchMedia("(orientation: landscape)");
 applyLayout(landQuery.matches);
@@ -806,11 +812,11 @@ function judge(n, grade, t) {
         if (!game || game !== G) return;
         const st = songTime();
         const before = G.hp;
-        G.hp = Math.max(0, G.hp - dmg); G.hitT = st;
+        G.hp = Math.max(0, G.hp - dmg); G.hitT = st; G.hitBig = grade === "PERFECT";
         window.pictSfx?.hit(actx, G.bus, grade === "PERFECT"); // ダメージ音（PERFECTは金属っぽい響きつき）
         G.fx.push({ kind: "dmg", t: st, value: dmg, grade });
         // PERFECT のときは体力ゲージの減ったところに黄色い衝撃
-        if (grade === "PERFECT") G.fx.push({ kind: "impact", t: st, x: 160 + 540 * G.hp / BOSS_HP, y: 42 });
+        if (grade === "PERFECT") G.fx.push({ kind: "impact", t: st, x: HPBAR.x + HPBAR.w * G.hp / BOSS_HP, y: HPBAR.y + HPBAR.h / 2 });
         // 体力が赤（残り10%以下）になった瞬間に「ラストスパート！」
         if (G.hp > 0 && before / BOSS_HP > 0.1 && G.hp / BOSS_HP <= 0.1) G.fx.push({ kind: "spurt", t: st });
         if (G.hp === 0 && G.defeatT == null) G.defeatT = st;
@@ -959,31 +965,9 @@ function bossColor() {
   return base;
 }
 function drawEnemy(t) {
-  const G = game, { x, y, r } = ENEMY;
-  let dx = 0, dy = Math.sin(t * Math.PI * 2 / (G.spb * 2)) * 3, scale = 1, alpha = 1;
-  const since = t - G.hitT;
-  if (since >= 0 && since < 0.3) dx = Math.sin(since * 80) * 10 * (1 - since / 0.3);
-  if (G.defeatT != null) { const k = Math.min(1, (t - G.defeatT) / 0.8); scale = 1 + k * 0.4; alpha = 1 - k; }
-  if (alpha <= 0) return;
-  g.save(); g.globalAlpha = alpha; g.translate(x + dx, y + dy); g.scale(scale, scale);
-  const flash = since >= 0 && since < 0.12;
-  g.fillStyle = flash ? "#ffffff" : bossColor();
-  // 角
-  g.beginPath(); g.moveTo(-r * .62, -r * .55); g.lineTo(-r * .38, -r * 1.12); g.lineTo(-r * .1, -r * .78); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(r * .62, -r * .55); g.lineTo(r * .38, -r * 1.12); g.lineTo(r * .1, -r * .78); g.closePath(); g.fill();
-  // 体
-  g.beginPath(); g.ellipse(0, 0, r, r * .9, 0, 0, Math.PI * 2); g.fill();
-  // 目
-  const hurt = since >= 0 && since < 0.35;
-  g.fillStyle = "#0d1124"; g.strokeStyle = "#0d1124"; g.lineWidth = 6; g.lineCap = "round";
-  if (hurt || G.defeatT != null) {
-    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * r * .42 - 9, -r * .2 - 9); g.lineTo(s * r * .42 + 9, -r * .2 + 9); g.moveTo(s * r * .42 + 9, -r * .2 - 9); g.lineTo(s * r * .42 - 9, -r * .2 + 9); g.stroke(); }
-  } else {
-    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * r * .38, -r * .15, r * .13, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(s * r * .6, -r * .48); g.lineTo(s * r * .18, -r * .34); g.stroke(); }
-  }
-  // 口
-  g.beginPath(); g.moveTo(-r * .35, r * .35); g.lineTo(-r * .17, r * .25); g.lineTo(0, r * .35); g.lineTo(r * .17, r * .25); g.lineTo(r * .35, r * .35); g.stroke();
-  g.restore();
+  const G = game;
+  drawBoss(g, ENEMY, { t, since: G.hitT > -1 ? t - G.hitT : null, big: G.hitBig, hp: G.hp / BOSS_HP, beat: G.spb * 2,
+    defeatK: G.defeatT != null ? Math.min(1, (t - G.defeatT) / 0.8) : null, color: bossColor() });
 }
 
 function drawHeart(x, y, s, filled, color) {
@@ -1026,6 +1010,7 @@ function drawFever(t) {
 function drawEndlessHud(t) {
   const G = game;
   g.fillStyle = G.feverT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, LANE.y - 6);
+  g.save(); g.translate(0, 28); // 欄が高くなったぶん、中身を少し下げて真ん中に
   // ライフ（ハート3個）。減った直後のハートは揺れて消える。残り1個はドキドキ
   const since = t - G.lifeLostT, danger = G.lives === 1 && G.overT == null;
   for (let i = 0; i < ENDLESS_RULE.lives; i++) {
@@ -1059,6 +1044,7 @@ function drawEndlessHud(t) {
     g.font = FONT(18); g.fillText("COMBO", 32 + w, 128); const cw = g.measureText("COMBO").width;
     if (G.combo >= COMBO_STEP) { g.fillStyle = "#7fe7ff"; g.font = FONT(24); g.fillText(`${comboBase(G.combo).toLocaleString("ja-JP")}点`, 46 + w + cw, 128); }
   }
+  g.restore();
 }
 function drawHud(t) {
   const G = game;
@@ -1067,17 +1053,17 @@ function drawHud(t) {
   drawEnemy(t);
   // HP バー
   G.hpShown += (G.hp - G.hpShown) * 0.15;
-  const bx = 160, by = 30, bw = 540, bh = 24;
+  const { x: bx, y: by, w: bw, h: bh } = HPBAR;
   g.fillStyle = "#9aa4c2"; g.font = FONT(20); g.textAlign = "left"; g.textBaseline = "alphabetic";
   g.fillText(G.defeatT != null ? "BOSS  撃破！" : "BOSS", bx, by - 8);
-  roundRect(bx, by, bw, bh, 12); g.fillStyle = "#2a3356"; g.fill();
-  if (G.hpShown > 0.3) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 12); g.fillStyle = bossColor(); g.fill(); }
+  roundRect(bx, by, bw, bh, 14); g.fillStyle = "#2a3356"; g.fill();
+  if (G.hpShown > 0.3) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 14); g.fillStyle = bossColor(); g.fill(); }
   // スコアとコンボ
-  g.fillStyle = "#eef2fb"; g.font = FONT(52); g.textAlign = "right";
-  g.fillText(G.score.toLocaleString("ja-JP"), 700, 112);
-  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 138);
+  g.fillStyle = "#eef2fb"; g.font = FONT(56); g.textAlign = "right";
+  g.fillText(G.score.toLocaleString("ja-JP"), 700, 150);
+  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 180);
   g.textAlign = "left";
-  if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(36); g.fillText(`${G.combo}`, bx, 112); g.font = FONT(18); g.fillText("COMBO", bx, 138); }
+  if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(40); g.fillText(`${G.combo}`, bx, 150); g.font = FONT(18); g.fillText("COMBO", bx, 180); }
 }
 
 function drawLane(t) {
@@ -1156,8 +1142,8 @@ function drawFx(t) {
       centerText("ラストスパート！", 72, LANE.y + LANE.h * 0.4, "#ff3b3b"); g.restore();
     }
     if (f.kind === "dmg" && k < 0.8) {
-      g.globalAlpha = 1 - k / 0.8; g.fillStyle = "#ffffff"; g.font = FONT(34); g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`-${f.value}`, ENEMY.x + 40, ENEMY.y - 30 - k * 50); g.globalAlpha = 1;
+      g.globalAlpha = 1 - k / 0.8; g.fillStyle = "#ffffff"; g.font = FONT(28); g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`-${f.value}`, Math.min(HPBAR.x + HPBAR.w - 30, HPBAR.x + 30 + HPBAR.w * game.hp / BOSS_HP), HPBAR.y + HPBAR.h + 18 - k * 6); g.globalAlpha = 1; // 数字はHPバーの減ったところのすぐ下
     }
     if (f.kind === "level" && k >= 0 && k < 1.5 && G.overT == null) {
       g.save(); g.globalAlpha = k < 1.1 ? 1 : 1 - (k - 1.1) / 0.4;
