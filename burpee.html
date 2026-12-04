@@ -119,6 +119,7 @@ const STEPS = [
   { key: "jump", name: "ジャンプ", short: "ジャンプ" },
 ];
 const BOSS_HP = TARGET * STEPS.length;               // 1ステップ=1ダメージ
+const BONUS_RATE = 1.2;  // ボス撃破後（BONUS TIME）は基礎点1.2倍。時間いっぱいまで続けられる
 const PTS_STEP = 100, PTS_REP = 300, PTS_TIME = 100;  // ステップ100点、1回そろうと+300点、撃破時の残り1秒ごとに100点
 const STEP_HOLD = 0.15;                              // 立つ・腕立ては この秒数つづけたら成立
 // 判定のきびしさ（頭の下がり方は「立ったときの頭〜足首の長さ」を1とした割合）
@@ -318,13 +319,13 @@ function newGame(m, rolled) {
   stopBgm();
   game = { phase: "position", okSince: null, baseSamples: [], base: null, t0: null, step: 0, holdSince: null, reps: 0, score: 0, hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false, clock0: now() };
   $("titlePanel").hidden = true; $("resultPanel").hidden = true; $("controls").hidden = true;
-  $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("stage").scrollIntoView({ behavior: "smooth", block: "center" }); pictBonus.clear($("stage"));
   try { navigator.wakeLock?.request("screen").then(l => { wakeLock = l; }).catch(() => {}); } catch {}
   if (!rafOn) { rafOn = true; requestAnimationFrame(frame); }
 }
 // 判定の線。ジャンプラインは足首の高さで、両足首がこの線より上に来たらジャンプ成功
 function drawGuideLines(G, t) {
-  const cur = G.phase === "play" && G.reps < TARGET ? STEPS[G.step].key : null;
+  const cur = G.phase === "play" ? STEPS[G.step].key : null;
   const B = G.base, dy = B.nose + B.span * TOL.downMin, jy = B.ankle - B.span * TOL.jumpAnkle;
   const label = (text, y, color, big) => {
     g.font = `700 ${big ? 26 : 20}px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom";
@@ -372,26 +373,28 @@ function begin(G) {
   tone(880, 0.12, 0.25); tone(1320, 0.2, 0.25, "sine", 0.1);
 }
 function hitBoss(G, t, big) {
+  if (G.defeatT != null) { tone(big ? 1760 : 1320, 0.12, 0.22); tone(big ? 2640 : 1980, 0.18, 0.16, "sine", 0.06); return; } // BONUS TIME 中はキラッという音だけ
   setTimeout(() => {
     if (game !== G) return;
     G.hp = Math.max(0, G.hp - 1); G.hitT = now() - G.t0; G.hitBig = big;
     window.pictSfx?.hit(actx, actx.destination, big); // ダメージ音（ジャンプは金属っぽい響きつき）
     G.fx.push({ kind: "dmg", t: G.hitT, value: big ? "-1!" : "-1" });
     if (big) G.fx.push({ kind: "impact", t: G.hitT, x: HPBAR.x + HPBAR.w * G.hp / BOSS_HP, y: HPBAR.y + HPBAR.h / 2 });
-    if (G.hp === 0 && G.defeatT == null) { G.defeatT = G.hitT; G.clearT = G.hitT; tone(1320, 0.15, 0.25); tone(1760, 0.3, 0.25, "sine", 0.12); }
+    if (G.hp === 0 && G.defeatT == null) { G.defeatT = G.hitT; G.clearT = G.hitT; G.bonusT = G.hitT + 0.9; tone(1320, 0.15, 0.25); tone(1760, 0.3, 0.25, "sine", 0.12); }
   }, 220);
 }
 function stepDone(G, t) {
   const s = STEPS[G.step];
   if (s.key === "jump") G.jumpT = t;
-  G.score += PTS_STEP; G.fx.push({ kind: "judge", t, text: s.name + "！", step: G.step }); G.fx.push({ kind: "beam", t, step: G.step });
+  const rate = G.bonusT != null ? BONUS_RATE : 1;
+  G.score += Math.round(PTS_STEP * rate); G.fx.push({ kind: "judge", t, text: s.name + "！", step: G.step }); G.fx.push({ kind: "beam", t, step: G.step });
   tone(G.step === 2 ? 1320 : 990, 0.1, 0.22); tone(G.step === 2 ? 1760 : 1320, 0.14, 0.18, "sine", 0.06);
   hitBoss(G, t, G.step === 2);
   G.step = (G.step + 1) % STEPS.length; G.holdSince = null;
-  if (G.step === 0) { G.reps++; G.score += PTS_REP; G.fx.push({ kind: "rep", t, value: G.reps }); }
+  if (G.step === 0) { G.reps++; G.score += Math.round(PTS_REP * rate); G.fx.push({ kind: "rep", t, value: G.reps }); }
 }
 function update(G, J, t) {
-  if (G.phase !== "play" || G.reps >= TARGET) return;  // 目標回数をやりきったら、あとの動きは数えない
+  if (G.phase !== "play" || G.finished) return;
   const st = stepState(J, G.base); G.st = st;
   const key = STEPS[G.step].key;
   if (key === "jump") { if (st.jump) stepDone(G, t); return; }
@@ -412,7 +415,7 @@ function finish(G, t) {
   if (newBest) p.append(el("div", "result-best", "ベスト更新！"));
   else p.append(el("div", null, (record || prev) ? `ベスト ${fmt(record ? Math.max(prev, G.score) : prev)}` : "ベスト まだなし"));
   const rows = el("div", "result-rows");
-  rows.append(el("span", null, "できた回数"), el("span", null, `${G.reps} / ${TARGET}回`));
+  rows.append(el("span", null, "できた回数"), el("span", null, G.reps > TARGET ? `${G.reps}回（BONUS ${G.reps - TARGET}回）` : `${G.reps} / ${TARGET}回`));
   rows.append(el("span", null, win ? "撃破タイム" : "時間"), el("span", null, win ? `${G.clearT.toFixed(1)}秒` : `${TIME_LIMIT}秒`));
   if (win) rows.append(el("span", null, "残り時間ボーナス"), el("span", null, `+${fmt(bonus)}`));
   p.append(rows);
@@ -420,7 +423,7 @@ function finish(G, t) {
   const back = el("button", null, "メニューへ"); back.type = "button"; back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
   p.append(btns);
-  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; renderRule(); } }, win ? 1600 : 900);
+  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; renderRule(); window.pictSfx?.[win ? "win" : "lose"](); pictBonus.clear($("stage")); } }, 900); // 勝ち・負けの曲
 }
 
 // ---------- 描画 ----------
@@ -492,21 +495,24 @@ function drawEnemy(t) {
     defeatK: G.defeatT != null ? Math.min(1, (t - G.defeatT) / 0.8) : null, color: bossColor() });
 }
 function drawHud(G, t) {
-  g.fillStyle = "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, HUD_H);
+  g.fillStyle = G.bonusT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, HUD_H);
   drawEnemy(t);
   G.hpShown += (G.hp - G.hpShown) * 0.15;
   const { x: bx, y: by, w: bw, h: bh } = HPBAR;
   g.fillStyle = "#9aa4c2"; g.font = FONT(20); g.textAlign = "left"; g.textBaseline = "alphabetic";
-  g.fillText(G.defeatT != null ? "BOSS  撃破！" : "BOSS", bx, by - 8);
-  roundRect(bx, by, bw, bh, 12); g.fillStyle = "#2a3356"; g.fill();
-  if (G.hpShown > 0.05) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 12); g.fillStyle = bossColor(); g.fill(); }
+  if (G.bonusT != null && t >= G.bonusT) pictBonus.hudLabel(g, bx, by + bh / 2, bw);
+  else {
+    g.fillText(G.defeatT != null ? "BOSS  撃破！" : "BOSS", bx, by - 8);
+    roundRect(bx, by, bw, bh, 12); g.fillStyle = "#2a3356"; g.fill();
+    if (G.hpShown > 0.05) { roundRect(bx, by, bw * G.hpShown / BOSS_HP, bh, 12); g.fillStyle = bossColor(); g.fill(); }
+  }
   // 残り時間・回数・スコア
   const left = G.phase === "play" ? Math.max(0, TIME_LIMIT - t) : G.phase === "over" ? (G.hp === 0 ? TIME_LIMIT - G.clearT : 0) : TIME_LIMIT;
   g.fillStyle = left <= 10 && G.phase === "play" ? "#ff5d6c" : "#eef2fb"; g.font = FONT(48); g.fillText(`${Math.ceil(left)}秒`, bx, 150);
   g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("のこり", bx, 178);
-  g.fillStyle = "#ffd23f"; g.font = FONT(48); g.textAlign = "center"; g.fillText(`${G.reps}/${TARGET}`, 455, 150);
-  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("回", 455, 178);
-  g.fillStyle = "#eef2fb"; g.font = FONT(48); g.textAlign = "right"; g.fillText(fmt(G.score), 700, 150);
+  g.fillStyle = "#ffd23f"; g.font = FONT(42); g.textAlign = "center"; g.fillText(G.reps > TARGET ? `${G.reps}` : `${G.reps}/${TARGET}`, 440, 150);
+  g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("回", 440, 178);
+  g.fillStyle = "#eef2fb"; g.font = FONT(42); g.textAlign = "right"; g.fillText(fmt(G.score), 700, 150);
   g.font = FONT(18); g.fillStyle = "#9aa4c2"; g.fillText("SCORE", 700, 178);
 }
 function drawCards(G, t) {
@@ -603,14 +609,16 @@ function frame() {
   }
   if (G.phase === "play" && !G.finished) {
     update(G, joints, t);
-    if (G.hp === 0 && G.defeatT != null && t - G.defeatT > 0.5) finish(G, t);
-    else if (t >= TIME_LIMIT) finish(G, t);
+    if (t >= TIME_LIMIT) finish(G, t);   // ボスを倒しても、時間いっぱいまで BONUS TIME で続く
   }
   if (joints) { g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); drawSkeleton(joints, G.phase === "play" && G.holdSince != null ? "#3ddc97" : "#ffffff"); g.restore(); }
   // 基準の線（立ったときの頭・腕立ての目安・ジャンプライン）。いまやるステップの線を太く目立たせる
   if (G.base && G.phase !== "position") drawGuideLines(G, t);
+  // BONUS TIME：画面全体を虹色に（ステップの欄とカメラの枠の外が光り、中もうっすら虹色）
+  if (G.bonusT != null && !G.finished) pictBonus.draw(g, W, H, [[0, CARDS.y * PS, PW * PS, CARDS.h * PS], [CAM.x, CAM.y, CAM.w, CAM.h]], 0.5, $("stage"));
   g.save(); g.scale(PS, PS); drawHud(G, Math.max(0, t)); drawCards(G, t); g.restore();
   if (LAND) drawSideHint(G, t);
+  if (G.bonusT != null) pictBonus.title(g, camCX(), CAM.y + CAM.h * 0.3, t - G.bonusT, 96, CAM.w - 60);
   drawFx(G, Math.max(0, t));
   if (G.phase === "position") {
     centerText("白い人型に重なろう", 46, CAM.y + 70, "#eef2fb", pos.msg);
@@ -634,7 +642,7 @@ function drawSideHint(G, t) {
   let i = null, title = "", sub = "";
   if (G.phase === "position") { title = "立ち位置を合わせよう"; sub = "スマホを横に立てて全身をうつそう"; }
   else if (G.phase === "count") { title = "気をつけで待ってね"; }
-  else if (G.phase === "play" && G.reps < TARGET) { i = G.step; title = `いま：${STEPS[i].name}`; sub = i === 2 ? "足首をジャンプラインより上に！" : i === 1 ? "頭を下げて、手を床に" : "まっすぐ立って"; }
+  else if (G.phase === "play") { i = G.step; title = `いま：${STEPS[i].name}`; sub = i === 2 ? "足首をジャンプラインより上に！" : i === 1 ? "頭を下げて、手を床に" : "まっすぐ立って"; }
   else { title = G.hp === 0 ? "ボス撃破！" : "おしまい"; }
   g.textAlign = "center"; g.textBaseline = "middle";
   g.font = FONT(38); g.fillStyle = i == null ? "#eef2fb" : STEP_COLORS[i]; g.fillText(title, w / 2, y + 40);

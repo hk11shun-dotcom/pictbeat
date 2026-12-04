@@ -78,4 +78,49 @@
     g.restore();
   }
   window.drawBoss = drawBoss;
+
+  // ---------- BONUS TIME（ボス撃破のあと、ゲーム終了まで） ----------
+  //  rainbow：虹色のグラデーション、draw：枠の外を虹色に光らせ、枠の中もうっすら虹色に、ゲーム画面のまわり（ページ側）も光らせる
+  //  title：「BONUS TIME!」の大きな文字（k は出てからの秒数）
+  const FONT = (px) => `${px}px "Dela Gothic One", "Hiragino Sans", sans-serif`;
+  function rainbow(g, x0, y0, x1, y1, a = 1) {
+    const gr = g.createLinearGradient(x0, y0, x1, y1), sh = (performance.now() / 6) % 360;
+    for (let i = 0; i <= 6; i++) gr.addColorStop(i / 6, `hsla(${(sh + i * 60) % 360}, 100%, 60%, ${a})`);
+    return gr;
+  }
+  function draw(g, W, H, boxes, beat, stage) {
+    const now = performance.now() / 1000, pulse = 0.7 + 0.3 * Math.sin(now * Math.PI * 2 / (beat || 0.5)), h = (now * 160) % 360;
+    g.save();
+    g.beginPath(); g.rect(0, 0, W, H); for (const [x, y, w, hh] of boxes) g.rect(x, y, w, hh); g.clip("evenodd");
+    g.globalAlpha = 0.55 + 0.35 * pulse; g.fillStyle = rainbow(g, 0, 0, W, H); g.fillRect(0, 0, W, H);
+    g.restore();
+    g.save();
+    for (const [x, y, w, hh] of boxes) {
+      g.globalAlpha = 0.1 + 0.06 * pulse; g.fillStyle = rainbow(g, x, y + hh, x + w, y); g.fillRect(x, y, w, hh); g.globalAlpha = 1;
+      g.shadowColor = `hsl(${h}, 100%, 60%)`; g.shadowBlur = 40 * pulse; g.strokeStyle = rainbow(g, x, y, x + w, y + hh); g.lineWidth = 10; g.strokeRect(x, y, w, hh);
+    }
+    g.restore();
+    if (stage) { const c = (d) => `hsl(${(h + d) % 360}, 100%, 60%)`;
+      stage.style.boxShadow = `0 0 ${18 + 14 * pulse}px ${6 + 6 * pulse}px ${c(0)}, 0 0 ${50 + 30 * pulse}px ${16 + 10 * pulse}px ${c(120)}, 0 0 ${90 + 40 * pulse}px ${24 + 12 * pulse}px ${c(240)}`; }
+  }
+  function title(g, cx, cy, k, size = 96, maxW = 640) {
+    if (k < 0 || k > 2.4) return;
+    g.font = FONT(size); size = Math.min(size, size * maxW / g.measureText("BONUS TIME!").width); // 枠からはみ出さない大きさに
+    const s = k < 0.18 ? 0.4 + k / 0.18 * 0.8 : k < 0.3 ? 1.2 - (k - 0.18) / 0.12 * 0.2 : 1 + Math.sin(k * 9) * 0.03;
+    g.save(); g.globalAlpha = k < 2 ? 1 : 1 - (k - 2) / 0.4; g.translate(cx, cy); g.rotate(-0.06); g.scale(s, s);
+    g.font = FONT(size); g.textAlign = "center"; g.textBaseline = "middle";
+    g.lineWidth = 16; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("BONUS TIME!", 0, 0);
+    g.fillStyle = rainbow(g, -size * 3, 0, size * 3, 0); g.fillText("BONUS TIME!", 0, 0);
+    g.font = FONT(size * 0.42); g.lineWidth = 9; g.strokeText("ここから基礎点 ×1.2", 0, size * 0.85); g.fillStyle = "#ffffff"; g.fillText("ここから基礎点 ×1.2", 0, size * 0.85);
+    g.restore();
+  }
+  // HUD のボスの欄に出す「BONUS TIME ×1.2」
+  function hudLabel(g, x, y, w) {
+    const k = performance.now() / 1000;
+    g.save(); g.font = FONT(34); g.textAlign = "left"; g.textBaseline = "middle";
+    g.lineWidth = 7; g.strokeStyle = "rgba(13,17,36,.9)"; const txt = "BONUS TIME  ×1.2";
+    g.translate(x, y); g.scale(1 + Math.sin(k * 8) * 0.03, 1 + Math.sin(k * 8) * 0.03);
+    g.strokeText(txt, 0, 0); g.fillStyle = rainbow(g, 0, 0, w, 0); g.fillText(txt, 0, 0); g.restore();
+  }
+  window.pictBonus = { rainbow, draw, title, hudLabel, clear: (stage) => { if (stage) stage.style.boxShadow = ""; } };
 })();
