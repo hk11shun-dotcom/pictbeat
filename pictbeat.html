@@ -1458,6 +1458,15 @@ const songLabel = () => SONG.endless ? BGM.title : songBuffer ? "差し替えた
 const msgPos = () => LAND ? { x: 698, y: 64, w: 510 } : { x: (CAM.x + CAM.w + W) / 2, y: HUD_H + 110, w: W - CAM.x - CAM.w - 24 };
 const judgePos = () => LAND ? { x: GATE.x, y: GATE.y - GATE.h * 0.3 } : { x: GATE.x, y: GATE.y - GATE.h / 2 - 20 };
 const levelPos = () => LAND ? { x: 698, y: 64 } : { x: W / 2, y: GATE.y + GATE.h * 0.3 };   // 縦は判定の文字と重ならないようゲートの下のほう
+// 始まる前のカウントは、ノーツのレーンとゲートに重ならないよう、上の得点の欄に出す（最初の1手を見やすく）
+function hudCount(text, color, sub) {
+  g.save(); g.scale(HS, HS);
+  roundRect(240, 6, HUD_W - 246, HUD_H - 12, 18); g.fillStyle = "rgba(13,17,36,.96)"; g.fill();
+  g.lineWidth = 3; g.strokeStyle = "rgba(255,210,63,.6)"; g.stroke();
+  centerText(text, 96, sub ? 80 : 102, color, null, (240 + HUD_W - 6) / 2, false, HUD_W - 270);
+  if (sub) { g.font = `700 26px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "#eef2fb"; g.fillText(sub, (240 + HUD_W - 6) / 2, 162, HUD_W - 270); }
+  g.restore();
+}
 function panelText(text, size, _y, color, sub, disc) { const c = disc ? { x: GATE.x, y: GATE.y - GATE.h * 0.12, w: W - 40 } : msgPos(); centerText(text, size, c.y, color, sub, c.x, disc, c.w); }
 
 function frame() {
@@ -1535,9 +1544,9 @@ function frame() {
     g.fillText("画面をタップすると、このまま始めます", camCX(), H - 40);
     if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    panelText(String(Math.ceil(-t)), 120, 0, "#ffd23f", (mode === "demo" ? "まもなくスタート" : "その場所でスタート！") + `　♪ ${songLabel()}`, true);
-  } else if (t < 4 * G.spb) panelText("READY", 90, 0, "#eef2fb", `♪ ${songLabel()}`);
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); panelText(n === 1 ? "GO!" : String(n - 1), 120, 0, "#ffd23f", null, true); }
+    hudCount(String(Math.ceil(-t)), "#ffd23f", (mode === "demo" ? "まもなくスタート" : "その場所でスタート！") + `　♪ ${songLabel()}`);
+  } else if (t < 4 * G.spb) hudCount("READY", "#eef2fb", `♪ ${songLabel()}`);
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); hudCount(n === 1 ? "GO!" : String(n - 1), "#ffd23f"); }
   // 進行バー
   if (Number.isFinite(G.endTime)) {
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
