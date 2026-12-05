@@ -343,9 +343,12 @@ const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh
 const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まるまで
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
 let APPROACH = 2.0;          // ノーツが現れてから判定枠に届くまで（秒）。エンドレスでBPM132を超えたら速さに合わせて短くする（カードが重ならないように）
-const GRACE = 0.3;           // 判定枠に届いてからこの秒数までは受け付ける（過ぎても決まらなければ BAD）
+// 「枠ちょうど」判定（shun依頼 2026-12-05）：カードが枠に重なる瞬間にポーズを決める。
+//  受付は枠の 0.3秒前〜0.5秒後（カメラの認識が少し遅れるので、後ろを長めに）。
+//  ポーズが決まった瞬間（キープし始めた時刻）が、ちょうどに近いほどPERFECT（0.15秒前〜0.3秒後）。外れるとOK
+const WIN_BEFORE = 0.3, WIN_AFTER = 0.5, PERF_BEFORE = 0.2, PERF_AFTER = 0.3;
 let HOLD = 0.25;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
-let ACCEPT = 0.8;            // 判定枠に届く何秒前から受け付けるか（カードが見えてすぐには決まらない）
+let ACCEPT = 0.8;            // いまは判定には使わず、カメラの上にお手本を出し始めるタイミングだけに使う
 const BONUS_RATE = 1.2;     // ボス撃破後（BONUS TIME）の基礎点の倍率
 const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
 
@@ -543,10 +546,10 @@ function demoJoints(t) {
     const n = notes[i], miss = SONG.endless ? (n.id % 12 === 11 || (n.time >= ENDLESS_RULE.phase3 && n.id % 8 === 7)) : n.id === MISS_INDEX;
     const P = POSES[n.pose].angles;
     const a = !miss ? P : SONG.endless ? { ...P, LUA: P.LUA + 180, LFA: P.LFA + 180, RUA: P.RUA + 180, RFA: P.RFA + 180, LTH: P.LTH - 45, RTH: P.RTH + 45 } : POSES.attention.angles;
-    if (n.time - 0.25 <= t) prev = a; else { next = a; nextT = n.time; break; }
+    if (n.time + 0.35 <= t) prev = a; else { next = a; nextT = n.time + 0.15; break; }  // デモは枠ちょうどにポーズが決まるように動く
   }
   let k = 0;
-  if (next) { k = (t - (nextT - 0.95)) / 0.7; k = Math.max(0, Math.min(1, k)); k = k * k * (3 - 2 * k); }
+  if (next) { k = (t - (nextT - 0.7)) / 0.7; k = Math.max(0, Math.min(1, k)); k = k * k * (3 - 2 * k); }
   const ang = {};
   for (const key of Object.keys(prev)) {
     let d = ((next ? next[key] : prev[key]) - prev[key]) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
@@ -825,22 +828,29 @@ function judge(n, grade, t) {
       }, 220);
     }
   }
-  G.fx.push({ kind: "judge", t, grade, score: Math.round(n.best) });
+  G.fx.push({ kind: "judge", t, grade, score: Math.round(n.best), when: n.dt == null || grade === "BAD" ? "" : n.dt < -PERF_BEFORE ? "はやい" : n.dt > PERF_AFTER ? "おそい" : "ぴったり" });
   sfx(grade);
 }
-// 「間に合わせる」判定：ノーツは前から1つずつ。判定枠に届く ACCEPT 秒前から受付開始。
+// 「枠ちょうど」判定：ノーツは前から1つずつ。枠に届く WIN_BEFORE 秒前から受付開始。
 // OKライン以上のポーズを HOLD 秒キープできたら成立。キープ中の最低一致度が PERFECT ライン以上なら PERFECT
 function updateJudging(J, t) {
   for (const n of game.notes) {
     if (n.grade) continue;
     if (n.judge) useJudge(n.judge);
-    if (t > n.time + GRACE) { judge(n, "BAD", t); continue; }
-    if (t >= n.time - ACCEPT) {
+    // 次のノーツが近いとき（速い連続）は、後ろの受付を次のノーツの受付が始まるまでに短くする
+    const nx = game.notes[game.notes.indexOf(n) + 1], after = nx ? Math.max(0.2, Math.min(WIN_AFTER, nx.time - n.time - WIN_BEFORE)) : WIN_AFTER;
+    // 受付の終わりまでにポーズに入れなければ BAD（入っていればキープが終わるまで待つ）
+    if (t > n.time + after && (n.holdStart == null || n.holdStart > n.time + after)) { judge(n, "BAD", t); continue; }
+    if (t >= n.time - WIN_BEFORE) {
       const m = J ? matchPose(J, POSES[n.pose]) : null, P = POSES[n.pose], sc = m && m.minLimb >= (P.ease ? 0 : LIMB_MIN) ? m.score : 0, okL = threshold - (P.okBonus || 0);
       n.best = Math.max(n.best, sc);
       if (sc >= okL) {
-        if (n.holdStart == null) { n.holdStart = t; n.holdMin = sc; } else n.holdMin = Math.min(n.holdMin, sc);
-        if (t - n.holdStart >= HOLD) { n.best = n.holdMin; judge(n, n.holdMin >= perfectLine - (P.okBonus || 0) ? "PERFECT" : "OK", t); }
+        if (n.holdStart == null) { n.holdStart = t; n.holdMin = sc; } else n.holdMin = Math.max(n.holdMin, sc);  // キープ中のいちばん良い一致度で評価
+        if (t - n.holdStart >= HOLD) {
+          const dt = n.holdStart - n.time, onTime = dt >= -PERF_BEFORE && dt <= PERF_AFTER;
+          n.best = n.holdMin; n.dt = dt;
+          judge(n, onTime && n.holdMin >= perfectLine - (P.okBonus || 0) ? "PERFECT" : "OK", t);
+        }
       } else n.holdStart = null;
     }
     break;
@@ -1093,7 +1103,7 @@ function drawLane(t) {
   const ph = lastBeat ? (t - lastBeat.time) / lastBeat.spb : 1, pulse = 1 + 0.05 * Math.max(0, 1 - ph * 4);
   const fw = (CARD.w + 20) * pulse, fh = (CARD.h + 18) * pulse;
   roundRect(JUDGE_X - fw / 2, LANE.y + LANE.h / 2 - fh / 2, fw, fh, 18);
-  const act = G.notes.find(n => !n.grade), open = act && t >= act.time - ACCEPT;
+  const act = G.notes.find(n => !n.grade), open = act && t >= act.time - WIN_BEFORE;
   g.lineWidth = open ? 12 : 6; g.strokeStyle = open ? "#3ddc97" : "#ffd23f"; g.stroke();
   // ノーツ（遠いものから描く）
   for (let i = G.notes.length - 1; i >= 0; i--) {
@@ -1169,7 +1179,8 @@ function drawFx(t) {
       g.font = FONT(76); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.grade, 0, 0);
       g.fillStyle = COLORS[f.grade]; g.fillText(f.grade, 0, 0);
-      g.font = FONT(26); g.lineWidth = 6; g.strokeText(`一致度 ${f.score}%`, 0, 64); g.fillStyle = "#eef2fb"; g.fillText(`一致度 ${f.score}%`, 0, 64);
+      const sub = f.when ? `${f.when}・一致度 ${f.score}%` : `一致度 ${f.score}%`;
+      g.font = FONT(26); g.lineWidth = 6; g.strokeText(sub, 0, 64); g.fillStyle = f.when === "ぴったり" ? "#ffd23f" : "#eef2fb"; g.fillText(sub, 0, 64);
       g.restore();
     }
     g.restore();
