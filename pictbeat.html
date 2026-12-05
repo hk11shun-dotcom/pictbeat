@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ピクトゲート"><meta name="theme-color" content="#0d1124"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body>
-<title>ピクトビート</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ピクトゲート"><meta name="theme-color" content="#0d1124"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style>
+<title>たのしくポーズ｜ピクトゲート！</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,7 +33,7 @@ body {
 }
 .wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-h1 { font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; margin: 0; letter-spacing: .03em; }
+h1 { font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; margin: 0; white-space: nowrap; letter-spacing: .03em; }
 h1 span { color: var(--accent); }
 .tag { font-size: .75rem; color: var(--muted); letter-spacing: .08em; }
 .menulink { color: var(--fg); font-weight: 700; text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px; font-size: .85rem; }
@@ -46,13 +46,18 @@ h1 span { color: var(--accent); }
 /* 横向き：16:9 の画面。左にボスとノーツのレーン、右に大きくカメラ */
 body.land .wrap { max-width: 1100px; }
 body.land .stage { width: min(100%, calc(86svh * var(--ar, 1.778))); }
-body.land .panelover { gap: 6px; padding: 12px 20px; overflow: auto; justify-content: safe center; }
+body.land .panelover { gap: 6px; padding: 12px 20px; }
 body.land .result-title { font-size: 2rem !important; } body.land .result-score { font-size: 1.8rem; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .panelover {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; text-align: center; padding: 24px; background: rgba(13,17,36,.82);
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  gap: 10px; text-align: center; padding: 24px; background: rgba(13,17,36,.93); overflow-y: auto; overflow-x: hidden;
 }
+#resultPanel { background: rgba(13,17,36,.97); }
+/* リザルトのボタンは、内容が長くてもいつも見えるように下にくっつける */
+#resultPanel .controls { position: sticky; bottom: 0; background: rgba(13,17,36,.97); padding: 8px 0 12px; margin-top: auto; }
+#resultPanel .controls button { flex: 1 1 90px; padding: 10px 8px; }
+.nw { white-space: nowrap; }
 .logo { font-family: var(--font-display); font-size: clamp(2rem, 11vw, 3.2rem); line-height: 1.05; }
 .logo.small { font-size: clamp(1.6rem, 8vw, 2.4rem); }
 .songs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
@@ -80,6 +85,9 @@ body.land .result-title { font-size: 2rem !important; } body.land .result-score 
 .result-rows .p { color: #7fe7ff; } .result-rows .o { color: var(--ok); } .result-rows .b { color: var(--bad); }
 
 .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+/* スタートのボタンは画面の下にくっつけて、スクロールしなくても見えるように */
+#controls { position: sticky; bottom: 0; z-index: 5; background: var(--bg); padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px)); }
+body.land #controls button, body.land #controls .filebtn { padding: 8px 12px; }
 button, .filebtn {
   font: inherit; font-weight: 700; border-radius: 12px; padding: 12px 16px; cursor: pointer;
   border: 1px solid var(--line); background: var(--panel); color: var(--fg); flex: 1 1 150px; text-align: center;
@@ -104,11 +112,12 @@ input[type=number] { font: inherit; background: var(--bg); color: var(--fg); bor
 code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
 </style>
 
+</head><body>
 <div class="wrap">
   <header>
     <a class="menulink" href="index.html#menu">← メニュー</a>
-    <h1 id="pageTitle">ピクト<span>ビート</span></h1>
-    <div class="tag" id="pageTag">たのしくポーズ ・ 難易度2つ・全4曲</div>
+    <h1 id="pageTitle">たのしく<span>ポーズ</span></h1>
+    <div class="tag" id="pageTag">ピクトゲート！</div>
   </header>
 
   <div class="stage" id="stage">
@@ -119,7 +128,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
       <ul class="songs" id="songList" aria-label="曲の一覧"></ul>
       <div class="songname" id="songName"></div>
       <p class="notice">※ロングスカートなどの関節が見えづらい服装では正しく測定できません。</p>
-      <p class="howto" id="howto"><b>ボスを倒せ！</b> 右から流れてくるポーズが左の枠に重なるタイミングで、同じポーズを決めよう。決まるたびにボスにダメージ！</p>
+      <p class="howto" id="howto"><b>ボスを倒せ！</b> 奥から近づいてくるポーズが、まん中のゲートにちょうど重なるタイミングで同じポーズを決めよう。決まるたびにボスにダメージ！</p>
     </div>
     <div class="panelover" id="resultPanel" hidden></div>
   </div>
@@ -144,7 +153,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
       <label class="filebtn">曲ファイルを選ぶ
         <input type="file" id="songInput" accept="audio/*">
       </label>
-      <button id="btnResetSong" type="button">仮BGMに戻す</button>
+      <button id="btnResetSong" type="button">元の曲に戻す</button>
     </div>
     <div class="row">
       <div class="field"><label for="bpm">BPM</label><input type="number" id="bpm" min="60" max="200" step="0.1" value="120"></div>
@@ -155,8 +164,8 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
   <details>
     <summary>あそびかた・しくみ</summary>
     <ul>
-      <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。白い人型に重なると曲が始まります。</li>
-      <li>ノーツ（黄色いカード）は判定枠に届く約2秒前に右から現れます。受付は枠に重なる0.3秒前から0.5秒後まで（判定枠が緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK。枠ちょうど（0.2秒前〜0.3秒後）に決めて一致度が PERFECTライン 以上なら PERFECT。間に合わなければ BAD です。</li>
+      <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。画面まん中の白い人型（ゲート）に重なると曲が始まります。</li>
+      <li>ノーツ（黄色いカード）は右上の奥に現れて、約3秒かけてまん中のゲートまで近づいてきます。受付はゲートに重なる0.3秒前から0.5秒後まで（ゲートが緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK。枠ちょうど（0.2秒前〜0.3秒後）に決めて一致度が PERFECTライン 以上なら PERFECT。間に合わなければ BAD です。</li>
       <li>腕・脚の8部位の向きをお手本と比べます。1曲目：12°以内で満点・50°で0点、1か所でも約35°ずれたら不成立、キープ0.25秒、受付0.45秒前〜0.3秒後、OKライン75%。2曲目（ゆるめ）：18°以内で満点・65°で0点、1か所のずれは約55°まで許す、キープ0.15秒、受付0.5秒前〜0.3秒後、OKライン60%。2曲目から増えたポーズ（ひざタッチ・しゃがむ・大の字・片足横・ななめ）はさらにゆるく、角度の許容1.25倍・1か所のずれは問わない・OKライン10%下げ。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
@@ -177,7 +186,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
 // =====================================================================
 const SONGS = [
   {
-    id: "song1", title: "ウォームアップ", sub: "約20秒 ・ BPM120 ・ 仮BGM", level: 1, style: "pop",
+    id: "song1", title: "ウォームアップ", sub: "約20秒 ・ BPM120 ・ 仮BGM", level: 1, style: "pop", hidden: true, // 仮BGMの曲は一覧に出さない（コードは残す）
     judge: { within: 12, zero: 50, limbMin: 0.4, okLine: 75, hold: 0.25, accept: 0.45 },
     bpm: 120, offset: 0, endBeat: 44,
     notes: [
@@ -189,7 +198,7 @@ const SONGS = [
   },
   {
     // 2曲目：運動系の速いビート（BPM132・約40秒）。棒立ちなし、片足上げ・しゃがむ・大の字などを追加し、1曲目のポーズも混ぜる
-    id: "song2", title: "ブートダンス", sub: "約40秒 ・ BPM132 ・ 仮BGM", level: 2, style: "drill",
+    id: "song2", title: "ブートダンス", sub: "約40秒 ・ BPM132 ・ 仮BGM", level: 2, style: "drill", hidden: true,
     // むずかしいポーズが多いので判定はゆるめ（1か所のずれは約55°まで許す・キープ0.15秒・受付0.5秒前から）
     judge: { within: 18, zero: 65, limbMin: 0.2, okLine: 60, hold: 0.15, accept: 0.5 },
     bpm: 132, offset: 0, endBeat: 88,
@@ -262,13 +271,14 @@ SONGS.push(
     judge: SONGS[1].judge, bpm: 127.12, offset: 0, endBeat: 84, notes: null },
 );
 // 「おまかせ」：曲ファイルのある曲（追加した曲）からランダム。何もえらばずにスタートするとこれになる
-const AUDIO_SONGS = SONGS.filter(sg => sg.audio);
+const AUDIO_SONGS = SONGS.filter(sg => sg.audio && !sg.hidden);
+const LIST_SONGS = SONGS.filter(sg => !sg.hidden);   // 一覧に出す曲（曲数の表示もここから数える）
 let songRandom = true;
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // ---------- 難易度：えらんだ難易度でポーズの種類・判定・譜面が変わる ----------
 const DIFFS = [
-  { level: 1, name: "かんたん", desc: "基本の5ポーズ・判定ふつう", judge: SONGS[0].judge, pool: ["banzai", "tpose", "attention", "rightUp", "leftUp"] },
-  { level: 2, name: "ふつう", desc: "片足・しゃがむ・大の字などが増える・判定ゆるめ", judge: SONGS[1].judge,
+  { level: 1, name: "かんたん", desc: "基本の5ポーズ", judge: SONGS[0].judge, pool: ["banzai", "tpose", "attention", "rightUp", "leftUp"] },
+  { level: 2, name: "ふつう", desc: "片足・しゃがむ・大の字などが増える", judge: SONGS[1].judge,
     pool: ["banzai", "star", "tpose", "squat", "crossR", "crossL", "legR", "legL", "diagR", "diagL", "rightUp", "leftUp"] },
 ];
 let DIFF = DIFFS[0];
@@ -299,7 +309,7 @@ const LOOPS = [
 ];
 // BGM_CHOICE: "random"（おまかせ）か曲のid。BGM は実際に流す曲（おまかせのときはスタートのたびに決める）
 let BGM_CHOICE = "random", BGM = LOOPS[0];
-try { const v = localStorage.getItem("pictgate.endless.bgm2"); if (v && (v === "random" || LOOPS.some(l => l.id === v))) BGM_CHOICE = v; } catch {}
+try { const v = localStorage.getItem("pictgate.endless.bgm2"); if (v && (v === "random" || LOOPS.some(l => l.id === v && l.audio))) BGM_CHOICE = v; } catch {}
 if (BGM_CHOICE !== "random") BGM = LOOPS.find(l => l.id === BGM_CHOICE);
 let SONG = IS_ENDLESS ? ENDLESS : SONGS[0];
 
@@ -342,7 +352,7 @@ const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh
 // ---------- ゲームの数値 ----------
 const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まるまで
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
-let APPROACH = 2.0;          // ノーツが現れてから判定枠に届くまで（秒）。エンドレスでBPM132を超えたら速さに合わせて短くする（カードが重ならないように）
+let APPROACH = 3.0;         // ノーツが奥に現れてからゲートに届くまで（秒）。BPM120より速い曲は短くする
 // 「枠ちょうど」判定（2026-12-05）：カードが枠に重なる瞬間にポーズを決める。
 //  受付は枠の 0.3秒前〜0.5秒後（カメラの認識が少し遅れるので、後ろを長めに）。
 //  ポーズが決まった瞬間（キープし始めた時刻）が、ちょうどに近いほどPERFECT（0.15秒前〜0.3秒後）。外れるとOK
@@ -350,18 +360,20 @@ const WIN_BEFORE = 0.3, WIN_AFTER = 0.5, PERF_BEFORE = 0.2, PERF_AFTER = 0.3;
 let HOLD = 0.25;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
 let ACCEPT = 0.8;            // いまは判定には使わず、カメラの上にお手本を出し始めるタイミングだけに使う
 const BONUS_RATE = 1.2;     // ボス撃破後（BONUS TIME）の基礎点の倍率
-const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
+const BOSS_HP = 100, PTS = { PERFECT: 1000, OK: 600 };
+const DEFEAT_AT = 0.75;      // 全部PERFECTなら、曲のノーツの75%くらいでボスを倒せる強さ（OKは8割のダメージ）
 
-// ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
-// ノーツのレーンを大きく、カメラは下（依頼により）。
-// 横向きは 1280×720：ボスとレーンの欄（720×950）を PS 倍に縮めて左に置き、右に大きくカメラ
-const PW = 720;                                   // ボスとレーンの欄の幅（縮める前）
-const LANE = { y: 210, h: 740 }, JUDGE_X = 158, CARD = { w: 280, h: 680 }; // 上の 0〜204 はボスと得点の欄
-const LAYOUT_PORT = { W: 720, H: 1280, PS: 1, CAM: { x: 0, y: 960, w: 720, h: 320 } };
-const LAYOUT_LAND = { W: 1280, H: 720, PS: 720 / 950, CAM: { x: 552, y: 0, w: 728, h: 720 } };
-let LAND = false, W = 720, H = 1280, PS = 1, CAM = { ...LAYOUT_PORT.CAM }, GUIDE_BOX = null; // GUIDE_BOX: お手本を描く範囲（カメラ枠内の座標）
-const camCX = () => CAM.x + CAM.w / 2;
-const ENEMY = { x: 105, y: 112, r: 78 };   // ボス（大きめ。表情は boss.js）
+// ---------- 画面のレイアウト ----------
+// 「奥行き・斜め」方式（2026-12-05）：カメラ映像は画面いっぱい。まん中の判定ゲートに自分の姿を重ね、
+// ノーツは右上の奥から直線のレーンで手前のゲートへ近づいてくる（遠いほど小さい・先読み約3枚）。
+// 縦は 720×(1280〜1560)、横は 1280×720。ボスと得点の欄は 720×204 の座標で描き、横では HS 倍に縮めて左上に置く
+// （横に流れる前の版は archive/index-before-diag.html）
+const HUD_W = 720, HUD_H = 204;
+const PERSP = 5;           // 遠近の強さ（奥のカードがどれだけ小さくなるか）
+const LOOK = 3.0;          // 何秒先のノーツまで見せるか（BPM120で約3枚。速い曲は短くしてカードを詰めすぎない）
+let LAND = false, W = 720, H = 1280, HS = 1, CAM = { x: 0, y: 0, w: 720, h: 1280 }, GUIDE_BOX = null, GATE = null, FAR = null, NEXTBOX = null;
+const camCX = () => W / 2;
+const ENEMY = { x: 105, y: 112, r: 78 };   // ボス（大きめ。表情は boss.js）。ボスと得点の欄の座標
 const HPBAR = { x: 210, y: 40, w: 490, h: 28 };
 const ghost = document.createElement("canvas"); const ghostG = ghost.getContext("2d");
 
@@ -371,10 +383,14 @@ const cv = $("game"), g = cv.getContext("2d");
 const portH = () => Math.round(Math.min(1560, Math.max(1280, 720 * innerHeight / Math.max(1, innerWidth))));
 function fitStage() { const st = document.getElementById("stage"); st.style.aspectRatio = `${W} / ${H}`; st.style.setProperty("--ar", String(W / H)); }
 function applyLayout(land) {
-  const L = land ? LAYOUT_LAND : LAYOUT_PORT;
-  LAND = land; W = L.W; H = land ? L.H : portH(); PS = L.PS; CAM = { ...L.CAM };
-  if (!land) CAM.h = H - CAM.y;
-  GUIDE_BOX = { x: 70, y: 40, w: CAM.w - 140, h: CAM.h - 80 };
+  LAND = land; W = land ? 1280 : 720; H = land ? 720 : portH(); HS = land ? 0.6 : 1;
+  CAM = { x: 0, y: 0, w: W, h: H };
+  // 判定ゲート（自分の姿を重ねる枠）・ノーツが出てくる奥の点・NEXT欄
+  const gh = land ? H * 0.78 : H * 0.52;
+  GATE = { x: W / 2, y: land ? H * 0.56 : H * 0.655, h: gh, w: gh * 0.62 };
+  FAR = land ? { x: W * 0.7, y: H * 0.22 } : { x: W * 0.8, y: H * 0.25 };
+  NEXTBOX = land ? { x: W - 170, y: 20, w: 150 } : { x: 20, y: HUD_H + 16, w: 100 };
+  GUIDE_BOX = { x: GATE.x - GATE.w / 2, y: GATE.y - GATE.h / 2, w: GATE.w, h: GATE.h };
   cv.width = W; cv.height = H; ghost.width = CAM.w; ghost.height = CAM.h;
   document.body.classList.toggle("land", land); fitStage();
 }
@@ -396,6 +412,7 @@ let wakeLock = null;
 function setStatus(t, err = false) { $("status").textContent = t; $("status").classList.toggle("err", err); }
 function renderSongs() {
   const ul = $("songList"); ul.textContent = "";
+  requestAnimationFrame(() => { $("titlePanel").scrollTop = 0; });   // 開いたときは見出しと一覧の先頭から見せる
   if (IS_ENDLESS) {
     const add = (title, sub, enabled, href) => {
       const li = document.createElement("li"), b = document.createElement("button");
@@ -411,7 +428,7 @@ function renderSongs() {
     // ①の曲えらび
     const li = document.createElement("li"), box = document.createElement("div"); box.className = "bgmpick";
     const lab = document.createElement("span"); lab.textContent = "①の曲："; box.appendChild(lab);
-    const chips = [{ id: "random", title: "おまかせ（ランダム）" }, ...LOOPS];
+    const chips = [{ id: "random", title: "おまかせ（ランダム）" }, ...LOOPS.filter(l => l.audio)];
     for (const l of chips) {
       const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = l.title; c.setAttribute("aria-pressed", String(l.id === BGM_CHOICE));
       c.addEventListener("click", () => {
@@ -435,12 +452,13 @@ function renderSongs() {
     b.type = "button"; b.className = "song"; b.setAttribute("aria-pressed", String(pressed));
     const t = document.createElement("b"); t.textContent = title;
     const st = document.createElement("span"); st.className = "stars"; st.textContent = stars;
-    const sub = document.createElement("small"); sub.textContent = subText;
+    const sub = document.createElement("small");
+    [].concat(subText).forEach((part, i) => { if (i) sub.append(" ・ "); const sp = document.createElement("span"); sp.className = "nw"; sp.textContent = part; sub.append(sp); });
     b.append(t, st, sub); b.addEventListener("click", onClick);
     li.appendChild(b); ul.appendChild(li);
   };
   const stars = (n) => "★".repeat(n) + "☆".repeat(2 - n);
-  $("btnDiffBack").hidden = pickStep !== "song";
+  $("btnDiffBack").hidden = false; $("btnDiffBack").textContent = pickStep === "song" ? "← 難易度をえらびなおす" : "← メニュー";
   $("controls").hidden = pickStep !== "song";
   if (pickStep === "diff") {
     $("pickLogo").innerHTML = "難易度を<span>えらぶ</span>";
@@ -449,8 +467,8 @@ function renderSongs() {
     return;
   }
   $("pickLogo").innerHTML = "曲を<span>えらぶ</span>";
-  row("おまかせ（ランダム）", stars(DIFF.level), `追加した${AUDIO_SONGS.length}曲から、スタートのたびにランダム`, songRandom && !songBuffer, selectRandom);
-  for (const sg of SONGS) row(sg.title, stars(DIFF.level), `${sg.sub} ・ ポーズ${chartFor(sg, DIFF).length}回`, !songRandom && sg === SONG, () => selectSong(sg));
+  row("おまかせ（ランダム）", stars(DIFF.level), [`全${AUDIO_SONGS.length}曲から`, "スタートのたびにランダム"], songRandom && !songBuffer, selectRandom);
+  for (const sg of LIST_SONGS) row(sg.title, stars(DIFF.level), [...sg.sub.split(" ・ "), `ポーズ${chartFor(sg, DIFF).length}回`], !songRandom && sg === SONG, () => selectSong(sg));
   $("songName").textContent = songBuffer ? `曲ファイル差し替え中（BPM ${SONG_BPM()}）` : `${DIFF.name}「${songRandom ? "おまかせ" : SONG.title}」をえらんでいます`;
 }
 function applyJudge(sg) {
@@ -513,10 +531,10 @@ function matchPose(J, target) {
   return { score: sum / LIMBS.length * 100, per, minLimb };
 }
 
-// カメラ映像をカメラ枠に収める（はみ出さず全身が見えるように contain）
+// カメラ映像を画面いっぱいに広げる
 function camFit() {
   const vw = video.videoWidth, vh = video.videoHeight;
-  const s = (LAND ? Math.max : Math.min)(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; // 横向きはカメラ枠いっぱい（はみ出しは切る）
+  const s = Math.max(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; // 画面いっぱい（はみ出しは切る）
   return { dx: CAM.x + (CAM.w - dw) / 2, dy: CAM.y + (CAM.h - dh) / 2, dw, dh };
 }
 function toJoints(lm) {
@@ -555,7 +573,7 @@ function demoJoints(t) {
     let d = ((next ? next[key] : prev[key]) - prev[key]) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
     ang[key] = prev[key] + d * k + Math.sin(t * 3 + key.length * 1.7 + key.charCodeAt(1)) * 4;
   }
-  const S = CAM.h * 0.3, cx = camCX(), top = CAM.y + CAM.h * 0.2 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4;
+  const S = GATE.h * 0.36, cx = GATE.x, top = GATE.y - GATE.h * 0.36 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4; // ゲートにちょうど重なる大きさ
   const T = (x, y) => ({ x: cx + x * S, y: top + y * S });
   const dir = (deg, len, p) => ({ x: p.x + Math.cos(deg * Math.PI / 180) * len * S, y: p.y - Math.sin(deg * Math.PI / 180) * len * S });
   const J = { nose: T(0, -0.25), LS: T(-0.16, 0.1), RS: T(0.16, 0.1), LH: T(-0.1, 1.0), RH: T(0.1, 1.0) };
@@ -679,9 +697,10 @@ function newGame(m, rolled) {
     score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, OK: 0, BAD: 0 },
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
+  { const dp = BOSS_HP / Math.max(1, game.notes.length * DEFEAT_AT); game.dmg = { PERFECT: dp, OK: dp * 0.8 }; }
   curJudge = null; if (SONG.endless) useJudge(SONGS[0].judge);
   // カードが重ならないよう、BPM120より速い曲はノーツの流れも速くする
-  APPROACH = 2.0 * Math.min(1, 120 / (SONG.endless ? ENDLESS_RULE.bpm1 : SONG_BPM()));
+  APPROACH = LOOK * Math.min(1, 120 / (SONG.endless ? ENDLESS_RULE.bpm1 : SONG_BPM()));
   if (game.phase === "play") beginSong(game);
   $("titlePanel").hidden = true; $("resultPanel").hidden = true;
   $("stage").style.boxShadow = "";
@@ -788,8 +807,10 @@ const comboBase = (combo) => PTS.PERFECT + BASE_UP * Math.floor(combo / COMBO_ST
 const songTime = () => game.t0 == null ? -PREP_SEC - 1 : actx.currentTime - game.t0;
 
 function judge(n, grade, t) {
-  n.grade = grade; n.gradeT = t; n.gradeX = JUDGE_X + Math.max(0, n.time - t) * (PW - JUDGE_X) / APPROACH;
+  n.grade = grade; n.gradeT = t;
   const G = game; G.counts[grade]++;
+  G.fx.push({ kind: "gate", t, grade });
+  if (n.perSnap) G.snap = { per: n.perSnap, t };   // 判定した瞬間の骨格の色を少しのあいだ固定して見せる
   if (grade === "BAD") {
     G.combo = 0;
     if (SONG.endless && G.lives > 0) {
@@ -812,22 +833,24 @@ function judge(n, grade, t) {
     G.score += Math.round(PTS[grade] * (G.bonusT != null ? BONUS_RATE : 1) * (1 + Math.min(G.combo - 1, 10) * 0.05)); // ボス撃破後は基礎点1.2倍
     G.fx.push({ kind: "beam", t, grade });
     if (G.hp > 0) {
-      const dmg = DMG[grade];
+      const dmg = G.dmg[grade];
       setTimeout(() => {
         if (!game || game !== G) return;
         const st = songTime();
         const before = G.hp;
         G.hp = Math.max(0, G.hp - dmg); G.hitT = st; G.hitBig = grade === "PERFECT";
         window.pictSfx?.hit(actx, G.bus, grade === "PERFECT"); // ダメージ音（PERFECTは金属っぽい響きつき）
-        G.fx.push({ kind: "dmg", t: st, value: dmg, grade });
+        G.fx.push({ kind: "dmg", t: st, value: Math.max(1, Math.round(dmg)), grade });
         // PERFECT のときは体力ゲージの減ったところに黄色い衝撃
         if (grade === "PERFECT") G.fx.push({ kind: "impact", t: st, x: HPBAR.x + HPBAR.w * G.hp / BOSS_HP, y: HPBAR.y + HPBAR.h / 2 });
         // 体力が赤（残り10%以下）になった瞬間に「ラストスパート！」
         if (G.hp > 0 && before / BOSS_HP > 0.1 && G.hp / BOSS_HP <= 0.1) G.fx.push({ kind: "spurt", t: st });
+        if (G.hp < 0.01) G.hp = 0;
         if (G.hp === 0 && G.defeatT == null) { G.defeatT = st; G.bonusT = st + 0.9; G.feverT = st; } // 撃破 → 少しあとから BONUS TIME
       }, 220);
     }
   }
+  G.fx = G.fx.filter(f => f.kind !== "judge");   // 前の判定の文字は消して、重ならないように
   G.fx.push({ kind: "judge", t, grade, score: Math.round(n.best), when: n.dt == null || grade === "BAD" ? "" : n.dt < -PERF_BEFORE ? "はやい" : n.dt > PERF_AFTER ? "おそい" : "ぴったり" });
   sfx(grade);
 }
@@ -843,7 +866,7 @@ function updateJudging(J, t) {
     if (t > n.time + after && (n.holdStart == null || n.holdStart > n.time + after)) { judge(n, "BAD", t); continue; }
     if (t >= n.time - WIN_BEFORE) {
       const m = J ? matchPose(J, POSES[n.pose]) : null, P = POSES[n.pose], sc = m && m.minLimb >= (P.ease ? 0 : LIMB_MIN) ? m.score : 0, okL = threshold - (P.okBonus || 0);
-      n.best = Math.max(n.best, sc);
+      n.best = Math.max(n.best, sc); if (m) n.perSnap = m.per;
       if (sc >= okL) {
         if (n.holdStart == null) { n.holdStart = t; n.holdMin = sc; } else n.holdMin = Math.max(n.holdMin, sc);  // キープ中のいちばん良い一致度で評価
         if (t - n.holdStart >= HOLD) {
@@ -890,7 +913,7 @@ function finish() {
   pick.addEventListener("click", () => { p.hidden = true; $("titlePanel").hidden = false; $("controls").hidden = false; game = null; renderSongs(); });
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, pick, back);
   p.append(btns);
-  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; window.pictSfx?.[win ? "win" : "lose"](); } }, 1300); // 勝ち・負けの曲
+  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = true; window.pictSfx?.[win ? "win" : "lose"](); } }, 1300); // 勝ち・負けの曲
 }
 
 function finishEndless(G) {
@@ -920,7 +943,7 @@ function finishEndless(G) {
   back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
   p.append(btns);
-  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = false; renderSongs(); } }, 1300);
+  setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = true; renderSongs(); } }, 1300); // リザルトの中のボタンを使う
 }
 
 // ---------- 描画 ----------
@@ -966,7 +989,7 @@ function drawSkeleton(J, per) {
   }
 }
 
-// ボスの色：体力が半分以下で黄色くゆっくり点滅、残り10%以下で赤く速く点滅
+// ボスの色：体力が半分以下でオレンジにゆっくり点滅、残り10%以下で赤く速く点滅
 function mixHex(a, b, k) {
   const p = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const A = p(a), B = p(b);
@@ -976,7 +999,7 @@ function bossColor() {
   const G = game, r = G.hp / BOSS_HP, base = "#ff4fa3", sec = performance.now() / 1000;
   if (G.hp <= 0) return base;
   if (r <= 0.1) return mixHex(base, "#ff1a1a", (Math.sin(sec * Math.PI * 2 / 0.3) + 1) / 2);   // 0.3秒周期
-  if (r <= 0.5) return mixHex(base, "#ffd23f", (Math.sin(sec * Math.PI * 2 / 1.4) + 1) / 2);   // 1.4秒周期
+  if (r <= 0.5) return mixHex(base, "#ff8a1a", (Math.sin(sec * Math.PI * 2 / 1.4) + 1) / 2);   // 1.4秒周期（黄色はノーツの色なのでオレンジ）
   return base;
 }
 function drawEnemy(t) {
@@ -999,32 +1022,24 @@ function rainbow(x0, y0, x1, y1, a = 1) {
   for (let i = 0; i <= 6; i++) gr.addColorStop(i / 6, `hsla(${(sh + i * 60) % 360}, 100%, 60%, ${a})`);
   return gr;
 }
-// フィーバー（スコア50万〜）：ノーツのレーンとカメラの「枠の外」が虹色に光りつづける。
-// 枠の中（カード・自分の映像）は見やすいまま、枠のまわりと画面の外側（ゲーム画面のまわり）に虹色の光があふれる
+// フィーバー（スコア50万〜）・BONUS TIME：画面のふちと判定ゲートが虹色に光りつづける。
+// まん中（自分の姿とカード）は見やすいまま、ゲーム画面のまわり（ページ側）にも虹色の光があふれる
 function drawFever(t) {
   const G = game, stage = $("stage");
   if (G.feverT == null) { if (stage.style.boxShadow) stage.style.boxShadow = ""; return; }
   const now = performance.now() / 1000, pulse = 0.7 + 0.3 * Math.sin(now * Math.PI * 2 / (G.curSpb || 0.5)), h = (now * 160) % 360;
-  const boxes = [[0, LANE.y * PS, PW * PS, LANE.h * PS], [CAM.x, CAM.y, CAM.w, CAM.h]];
   g.save();
-  // 枠の外側だけに描く（枠の中は切り抜く）
-  g.beginPath(); g.rect(0, 0, W, H); for (const [x, y, w, hh] of boxes) g.rect(x, y, w, hh); g.clip("evenodd");
-  g.globalAlpha = 0.55 + 0.35 * pulse; g.fillStyle = rainbow(0, 0, W, H); g.fillRect(0, 0, W, H);
-  g.globalAlpha = 1;
-  for (const [x, y, w, hh] of boxes) {
-    g.shadowColor = `hsl(${h}, 100%, 60%)`; g.shadowBlur = 40 * pulse;
-    g.strokeStyle = rainbow(x, y, x + w, y + hh); g.lineWidth = 10; g.strokeRect(x, y, w, hh);
-  }
+  g.globalAlpha = 0.55 + 0.35 * pulse; g.lineWidth = 24; g.strokeStyle = rainbow(0, 0, W, H); g.strokeRect(12, 12, W - 24, H - 24);
+  g.globalAlpha = 1; g.shadowColor = `hsl(${h}, 100%, 60%)`; g.shadowBlur = 40 * pulse;
+  roundRect(GATE.x - GATE.w / 2 - 10, GATE.y - GATE.h / 2 - 10, GATE.w + 20, GATE.h + 20, 20);
+  g.strokeStyle = rainbow(GATE.x - GATE.w / 2, GATE.y - GATE.h / 2, GATE.x + GATE.w / 2, GATE.y + GATE.h / 2); g.lineWidth = 10; g.stroke();
   g.restore();
-  // HUDの文字は虹色の上でも読めるよう、上からもう一度描く
-  g.save(); g.scale(PS, PS); drawHud(t); g.restore();
-  // ゲーム画面のまわり（ページ側）にも虹色の光
   const c = (d) => `hsl(${(h + d) % 360}, 100%, 60%)`;
   stage.style.boxShadow = `0 0 ${18 + 14 * pulse}px ${6 + 6 * pulse}px ${c(0)}, 0 0 ${50 + 30 * pulse}px ${16 + 10 * pulse}px ${c(120)}, 0 0 ${90 + 40 * pulse}px ${24 + 12 * pulse}px ${c(240)}`;
 }
 function drawEndlessHud(t) {
   const G = game;
-  g.fillStyle = G.feverT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, LANE.y - 6);
+  g.fillStyle = G.feverT != null ? "rgba(13,17,36,.55)" : "rgba(13,17,36,.8)"; g.fillRect(0, 0, HUD_W, HUD_H);
   g.save(); g.translate(0, 28); // 欄が高くなったぶん、中身を少し下げて真ん中に
   // ライフ（ハート3個）。減った直後のハートは揺れて消える。残り1個はドキドキ
   const since = t - G.lifeLostT, danger = G.lives === 1 && G.overT == null;
@@ -1064,7 +1079,7 @@ function drawEndlessHud(t) {
 function drawHud(t) {
   const G = game;
   if (SONG.endless) { drawEndlessHud(t); return; }
-  g.fillStyle = G.bonusT != null ? "rgba(13,17,36,.5)" : "rgba(13,17,36,.92)"; g.fillRect(0, 0, PW, LANE.y - 6);
+  g.fillStyle = G.bonusT != null ? "rgba(13,17,36,.55)" : "rgba(13,17,36,.8)"; g.fillRect(0, 0, HUD_W, HUD_H);
   drawEnemy(t);
   const { x: bx, y: by, w: bw, h: bh } = HPBAR;
   G.hpShown += (G.hp - G.hpShown) * 0.15;
@@ -1084,61 +1099,108 @@ function drawHud(t) {
   if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(40); g.fillText(`${G.combo}`, bx, 150); g.font = FONT(18); g.fillText("COMBO", bx, 180); }
 }
 
-function drawLane(t) {
-  const G = game;
-  g.fillStyle = "rgba(22,28,54,.94)"; g.fillRect(0, LANE.y, PW, LANE.h);
-  if (game.bonusT != null) { g.globalAlpha = 0.2; g.fillStyle = pictBonus.rainbow(g, 0, LANE.y + LANE.h, PW, LANE.y); g.fillRect(0, LANE.y, PW, LANE.h); g.globalAlpha = 1; } // BONUS TIME はレーンもうっすら虹色
-  // 拍の目盛り（拍ごとに流れる線）
-  const speed = (PW - JUDGE_X) / APPROACH;
-  let lastBeat = null;
+// ---------- 奥行きレーン（右上の奥 → まん中の判定ゲート） ----------
+//  dt = ノーツがゲートに届くまでの秒数。q は 0（いちばん奥）〜1（ゲート）
+const laneQ = (dt) => Math.pow(Math.max(0, 1 - dt / APPROACH), 0.8 + PERSP * 0.1);
+const laneScale = (dt) => dt >= 0 ? 1 / (1 + PERSP * dt / APPROACH) : 1;           // カードの大きさ（ゲートで1）
+const laneBottom = (dt) => FAR.y + (GATE.y + GATE.h / 2 - FAR.y) * laneQ(dt);      // カードの下の端
+const laneX = (dt) => FAR.x + (GATE.x - FAR.x) * laneQ(dt);
+const laneHalfW = (dt) => { const sF = 1 / (1 + PERSP); return GATE.w / 2 * 1.15 * (sF + (1 - sF) * laneQ(dt)); };
+function drawFloor(t) {
+  const G = game, L = APPROACH;
+  g.save();
+  // 床（奥から手前へ広がる帯）
+  const pts = []; for (let k = 0; k <= 24; k++) { const dt = L * 1.08 - k * (L * 1.08 + 0.2) / 24; pts.push([laneHalfW(dt), laneBottom(dt), laneX(dt)]); }
+  g.beginPath(); pts.forEach(([w, y, x], k) => k ? g.lineTo(x - w, y) : g.moveTo(x - w, y)); pts.slice().reverse().forEach(([w, y, x]) => g.lineTo(x + w, y)); g.closePath();
+  const fg = g.createLinearGradient(0, FAR.y, 0, GATE.y + GATE.h / 2); fg.addColorStop(0, "rgba(94,224,143,0)"); fg.addColorStop(1, "rgba(94,224,143,.16)");
+  g.fillStyle = G.bonusT != null ? pictBonus.rainbow(g, 0, GATE.y + GATE.h / 2, W, FAR.y) : fg; if (G.bonusT != null) g.globalAlpha = 0.22; g.fill(); g.globalAlpha = 1;
+  g.strokeStyle = "rgba(158,231,255,.4)"; g.lineWidth = 3; g.stroke();
+  // 床の拍の線（小節の頭は濃く）
   for (let i = Math.max(0, G.beats.length - 64); i < G.beats.length; i++) {
-    const bt = G.beats[i];
-    if (bt.time <= t) lastBeat = bt;
-    const x = JUDGE_X + (bt.time - t) * speed; if (x < JUDGE_X || x > PW) continue;
-    g.fillStyle = bt.b % 4 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)";
-    g.fillRect(x - 1.5, LANE.y + 10, 3, LANE.h - 20);
+    const bt = G.beats[i], dt = bt.time - t; if (dt <= 0 || dt > L) continue;
+    const y = laneBottom(dt), x = laneX(dt), w = laneHalfW(dt);
+    g.globalAlpha = (bt.b % 4 === 0 ? 0.55 : 0.22) * Math.min(1, (L - dt) / 0.4);
+    g.lineWidth = bt.b % 4 === 0 ? 4 : 2; g.beginPath(); g.moveTo(x - w, y); g.lineTo(x + w, y); g.stroke();
   }
-  if (!SONG.endless) { const b = Math.floor(t / G.spb); lastBeat = t >= 0 ? { time: b * G.spb, spb: G.spb } : null; }
-  // 判定枠（拍に合わせて脈打つ）
-  const ph = lastBeat ? (t - lastBeat.time) / lastBeat.spb : 1, pulse = 1 + 0.05 * Math.max(0, 1 - ph * 4);
-  const fw = (CARD.w + 20) * pulse, fh = (CARD.h + 18) * pulse;
-  roundRect(JUDGE_X - fw / 2, LANE.y + LANE.h / 2 - fh / 2, fw, fh, 18);
-  const act = G.notes.find(n => !n.grade), open = act && t >= act.time - WIN_BEFORE;
-  g.lineWidth = open ? 12 : 6; g.strokeStyle = open ? "#3ddc97" : "#ffd23f"; g.stroke();
-  // ノーツ（遠いものから描く）
-  for (let i = G.notes.length - 1; i >= 0; i--) {
-    const n = G.notes[i], dt = n.time - t;
-    if (dt > APPROACH + 0.3) continue;
-    let x = JUDGE_X + Math.max(0, dt) * speed, alpha = 1, sc = 1, col = "#ffd23f";
-    if (n.grade) {
-      const k = (t - n.gradeT) / 0.4; if (k > 1) continue;
-      alpha = 1 - k; sc = 1 + k * 0.35; col = COLORS[n.grade];
-      x = n.gradeX;
-    } else if (dt < 0) x = JUDGE_X;
-    const cy = LANE.y + LANE.h / 2;
-    g.save(); g.globalAlpha = alpha; g.translate(x, cy); g.scale(sc, sc);
-    roundRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 14); g.fillStyle = col; g.fill();
-    drawPictogram(g, POSES[n.pose].angles, { x: -CARD.w / 2 + 4, y: -CARD.h / 2 + 4, w: CARD.w - 8, h: CARD.h - 64 }, "#1a1400", 0.19);
-    // 3連続・4連続のカードには「3連 1/3」の札をつける
-    if (n.run >= 3 && !n.grade) {
-      roundRect(-CARD.w / 2 + 6, -CARD.h / 2 + 6, 104, 38, 10); g.fillStyle = n.run >= 4 ? "#ff4fa3" : "#7fe7ff"; g.fill();
-      g.fillStyle = "#0d1124"; g.font = FONT(22); g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`${n.run}連 ${n.runIdx}/${n.run}`, -CARD.w / 2 + 58, -CARD.h / 2 + 26);
+  g.restore();
+}
+function lastBeatAt(t) {
+  const G = game;
+  if (!SONG.endless) { const b = Math.floor(t / G.spb); return t >= 0 ? { time: b * G.spb, spb: G.spb } : null; }
+  let lb = null; for (const bt of G.beats) { if (bt.time <= t) lb = bt; else break; } return lb;
+}
+function drawGate(t) {
+  const G = game, lb = lastBeatAt(t), ph = lb ? (t - lb.time) / lb.spb : 1, pulse = 1 + 0.03 * Math.max(0, 1 - ph * 4);
+  const act = G.notes.find(n => !n.grade), open = act && t >= act.time - WIN_BEFORE && G.phase === "play";
+  const w = (GATE.w + 12) * pulse, h = (GATE.h + 12) * pulse;
+  g.save(); roundRect(GATE.x - w / 2, GATE.y - h / 2, w, h, 18);
+  g.lineWidth = open ? 10 : 5; g.strokeStyle = open ? "#3ddc97" : "rgba(238,242,251,.6)";
+  if (open) { g.shadowColor = "#3ddc97"; g.shadowBlur = 18; }
+  g.stroke(); g.restore();
+}
+// カード1枚（遠いほど線を太くして、小さくても形がつぶれないように）
+function drawCard(n, cx, cy, h, a, s, edge) {
+  const w = h * 0.62;
+  g.save(); g.globalAlpha = a;
+  roundRect(cx - w / 2, cy - h / 2, w, h, Math.max(6, h * 0.035)); g.fillStyle = "#ffd23f"; g.fill();
+  if (edge) { g.globalAlpha = Math.min(1, a + 0.5); g.lineWidth = 5; g.strokeStyle = "#fff3b0"; g.stroke(); }
+  g.globalAlpha = Math.max(a, Math.min(1, a + 0.4));
+  drawPictogram(g, POSES[n.pose].angles, { x: cx - w / 2 + w * 0.04, y: cy - h / 2 + h * 0.03, w: w * 0.92, h: h * 0.8 }, "#1a1400", Math.min(0.32, 0.19 * (1 + (1 - s) * 1.1)));
+  // ポーズの名前は手前に来てから出す
+  if (h > 300) {
+    g.globalAlpha = Math.min(1, (h - 300) / 120) * Math.max(a, 0.85); g.fillStyle = "#1a1400";
+    g.font = FONT(Math.round(Math.min(40, h * 0.055))); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(POSES[n.pose].name, cx, cy + h * 0.43);
+  }
+  // 3連続・4連続のカードには「3連 1/3」の札をつける
+  if (n.run >= 3 && !n.grade) {
+    const k = h / 680; g.globalAlpha = 1;
+    roundRect(cx - w / 2 + 6 * k, cy - h / 2 + 6 * k, 120 * k, 44 * k, 10 * k); g.fillStyle = n.run >= 4 ? "#ff4fa3" : "#7fe7ff"; g.fill();
+    g.fillStyle = "#0d1124"; g.font = FONT(Math.max(12, Math.round(26 * k))); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(`${n.run}連 ${n.runIdx}/${n.run}`, cx - w / 2 + 66 * k, cy - h / 2 + 28 * k);
+  }
+  g.restore();
+}
+function drawNotes(t) {
+  const G = game, L = APPROACH, vis = [];
+  for (const n of G.notes) {
+    const dt = n.time - t;
+    if (n.grade) { if (t - n.gradeT < 0.3) vis.push([n, Math.max(0, n.gradeT > n.time ? 0 : n.time - n.gradeT)]); continue; }
+    if (dt < L) vis.push([n, Math.max(0, dt)]);
+  }
+  vis.sort((a, b) => b[1] - a[1]);
+  for (const [n, dt] of vis) {
+    const s = laneScale(dt), h = GATE.h * s, cy = laneBottom(dt) - h / 2;
+    // 手前に来るほど半透明のゲートになり、くぐる瞬間に自分の姿が透けて見える
+    let a = s < 0.55 ? 1 : Math.max(0.28, 1 - (s - 0.55) / 0.45 * 0.72);
+    a *= Math.min(1, (L - dt) / 0.35);
+    if (n.grade) {   // 判定ずみ：ゲートの中で縮みながら消える
+      const k = (t - n.gradeT) / 0.3;
+      g.save(); g.translate(laneX(dt), cy); g.scale(1 - 0.25 * k, 1 - 0.25 * k); g.translate(-laneX(dt), -cy);
+      drawCard(n, laneX(dt), cy, h, a * (1 - k), s, false);
+      g.restore(); continue;
     }
-    g.fillStyle = "#1a1400"; g.font = FONT(34); g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(POSES[n.pose].name, 0, CARD.h / 2 - 30);
-    g.restore();
+    drawCard(n, laneX(dt), cy, h, a, s, s > 0.55);
   }
 }
-
+// NEXT欄：ゲートに向かっているカードの、さらに次の2ポーズ
+function drawNext(t) {
+  const G = game, B = NEXTBOX, w = B.w;
+  const rest = G.notes.filter(n => !n.grade && n.time > t);
+  const list = rest.slice(1, 3); if (!list.length) return;
+  g.save(); roundRect(B.x, B.y, w, w * 2.2 + 30, 14); g.fillStyle = "rgba(10,13,30,.72)"; g.fill();
+  g.fillStyle = "#9aa4c2"; g.font = FONT(Math.round(w * 0.2)); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("NEXT", B.x + w / 2, B.y + 20);
+  list.forEach((n, k) => drawCard(n, B.x + w / 2, B.y + 38 + w * 0.5 + k * w * 1.08, w * 0.98, k ? 0.6 : 0.92, 0.4, false));
+  g.restore();
+}
 function drawFx(t) {
   const G = game;
   G.fx = G.fx.filter(f => t - f.t < 1.6);
   for (const f of G.fx) {
     const k = (t - f.t);
-    g.save(); if (f.kind !== "level") g.scale(PS, PS); // level だけカメラの上、ほかはボスとレーンの欄の中
+    g.save(); if (f.kind === "impact" || f.kind === "dmg") g.scale(HS, HS); // impact と dmg はボスと得点の欄の中
     if (f.kind === "beam" && k < 0.25) {
-      const p = k / 0.25, sx = JUDGE_X, sy = LANE.y + 20, ex = ENEMY.x, ey = ENEMY.y;
+      const p = k / 0.25, sx = GATE.x, sy = GATE.y - GATE.h / 2, ex = ENEMY.x * HS, ey = ENEMY.y * HS;
       const x = sx + (ex - sx) * p, y = sy + (ey - sy) * p;
       g.fillStyle = COLORS[f.grade];
       for (let i = 0; i < 5; i++) { g.globalAlpha = 1 - i * 0.18; g.beginPath(); g.arc(x - (ex - sx) * i * 0.04, y - (ey - sy) * i * 0.04, 16 - i * 2, 0, Math.PI * 2); g.fill(); }
@@ -1156,31 +1218,42 @@ function drawFx(t) {
     }
     if (f.kind === "spurt" && k >= 0 && k < 0.3) {
       // 「白い人型に重なろう」と同じ位置に0.3秒だけ
-      const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1;
-      g.save(); g.translate(PW / 2, LANE.y + LANE.h * 0.4); g.scale(s, s); g.translate(-PW / 2, -(LANE.y + LANE.h * 0.4));
-      centerText("ラストスパート！", 72, LANE.y + LANE.h * 0.4, "#ff3b3b"); g.restore();
+      const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1, M = msgPos();
+      g.save(); g.translate(M.x, M.y); g.scale(s, s); g.translate(-M.x, -M.y);
+      centerText("ラストスパート！", 72, M.y, "#ff3b3b", null, M.x); g.restore();
+    }
+    if (f.kind === "gate" && k < 0.35) {
+      // 判定ゲートが判定の色に光って広がる（文字より先に色で伝える）
+      const p = k / 0.35, gr = p * 40;
+      g.save(); g.globalAlpha = 1 - p; g.lineWidth = 14 * (1 - p) + 3; g.strokeStyle = COLORS[f.grade]; g.shadowColor = COLORS[f.grade]; g.shadowBlur = 24;
+      roundRect(GATE.x - GATE.w / 2 - 6 - gr, GATE.y - GATE.h / 2 - 6 - gr, GATE.w + 12 + gr * 2, GATE.h + 12 + gr * 2, 20); g.stroke(); g.restore();
     }
     if (f.kind === "dmg" && k < 0.8) {
-      g.globalAlpha = 1 - k / 0.8; g.fillStyle = "#ffffff"; g.font = FONT(28); g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`-${f.value}`, Math.min(HPBAR.x + HPBAR.w - 30, HPBAR.x + 30 + HPBAR.w * game.hp / BOSS_HP), HPBAR.y + HPBAR.h + 18 - k * 6); g.globalAlpha = 1; // 数字はHPバーの減ったところのすぐ下
+      // ダメージの数字はボスの顔の右上に出て、ふわっと上がって消える
+      g.globalAlpha = 1 - k / 0.8; g.font = FONT(34); g.textAlign = "center"; g.textBaseline = "middle";
+      const x = ENEMY.x + ENEMY.r * 0.75, y = ENEMY.y - ENEMY.r * 0.45 - k * 24;
+      g.lineWidth = 7; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText(`-${f.value}`, x, y); g.fillStyle = "#ffffff"; g.fillText(`-${f.value}`, x, y); g.globalAlpha = 1;
     }
     if (f.kind === "level" && k >= 0 && k < 1.5 && G.overT == null) {
       g.save(); g.globalAlpha = k < 1.1 ? 1 : 1 - (k - 1.1) / 0.4;
       const s = k < 0.12 ? 0.6 + k / 0.12 * 0.4 : 1;
-      g.translate(camCX(), CAM.y + 80); g.scale(s, s);
+      const M = levelPos(); g.translate(M.x, M.y); g.scale(s, s);
       g.font = FONT(58); g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = "#ffd23f"; g.fillText(f.text, 0, 0);
       g.font = FONT(32); g.lineWidth = 7; g.strokeText(f.sub, 0, 56); g.fillStyle = "#7fe7ff"; g.fillText(f.sub, 0, 56);
       g.restore();
     }
     if (f.kind === "judge" && k < 0.7) {
+      // 判定の文字は暗い帯の上に（黄色いカードに溶けないように）
       const s = k < 0.08 ? 0.7 + k / 0.08 * 0.4 : 1.1 - Math.min(0.1, (k - 0.08));
-      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(PW / 2 + 80, LANE.y + LANE.h / 2 - 20); g.scale(s, s);
-      g.font = FONT(76); g.textAlign = "center"; g.textBaseline = "middle";
-      g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.grade, 0, 0);
-      g.fillStyle = COLORS[f.grade]; g.fillText(f.grade, 0, 0);
+      const J = judgePos(), big = LAND ? 64 : 70;
       const sub = f.when ? `${f.when}・一致度 ${f.score}%` : `一致度 ${f.score}%`;
-      g.font = FONT(26); g.lineWidth = 6; g.strokeText(sub, 0, 64); g.fillStyle = f.when === "ぴったり" ? "#ffd23f" : "#eef2fb"; g.fillText(sub, 0, 64);
+      g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.2; g.translate(J.x, J.y); g.scale(s, s);
+      g.font = FONT(big); const bw = Math.max(g.measureText(f.grade).width, 330) + 56;
+      roundRect(-bw / 2, -big * 0.75, bw, big * 1.75, 22); g.fillStyle = "rgba(13,17,36,.88)"; g.fill();
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = COLORS[f.grade]; g.fillText(f.grade, 0, -big * 0.08);
+      g.font = FONT(26); g.fillStyle = f.when === "ぴったり" ? "#ffd23f" : "#eef2fb"; g.fillText(sub, 0, big * 0.66);
       g.restore();
     }
     g.restore();
@@ -1189,29 +1262,34 @@ function drawFx(t) {
     const k = t - G.overT;
     g.save(); g.globalAlpha = Math.max(0, Math.min(1, k / 0.3));
     g.fillStyle = "rgba(13,17,36,.55)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
-    g.scale(PS, PS);
     g.font = FONT(80); g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", PW / 2, LANE.y + LANE.h * 0.45);
-    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", PW / 2, LANE.y + LANE.h * 0.45); g.restore();
+    g.lineWidth = 12; g.strokeStyle = "rgba(13,17,36,.9)"; g.strokeText("GAME OVER", W / 2, GATE.y);
+    g.fillStyle = "#ff5d6c"; g.fillText("GAME OVER", W / 2, GATE.y); g.restore();
   }
   if (G.defeatT != null && t - G.defeatT < 1.6) {
     const k = t - G.defeatT;
     g.save(); g.globalAlpha = k < 1.2 ? 1 : 1 - (k - 1.2) / 0.4;
     g.font = FONT(66); g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", camCX(), CAM.y + 220);
-    g.fillStyle = "#ffd23f"; g.fillText("ボス撃破！", camCX(), CAM.y + 220); g.restore();
+    const M = msgPos();
+    g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", M.x, M.y);
+    g.fillStyle = "#ffd23f"; g.fillText("ボス撃破！", M.x, M.y); g.restore();
   }
 }
 
-function centerText(text, size, y, color, sub) {
+function centerText(text, size, y, color, sub, x = W / 2, disc = false) {
   g.font = FONT(size); g.textAlign = "center"; g.textBaseline = "middle";
-  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, PW / 2, y);
-  g.fillStyle = color; g.fillText(text, PW / 2, y);
-  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, PW / 2, y + size * 0.85); g.fillStyle = "#eef2fb"; g.fillText(sub, PW / 2, y + size * 0.85); }
+  // カウントの数字は暗い円の上に（カードの黄色に溶けないように）
+  if (disc) { g.fillStyle = "rgba(13,17,36,.82)"; g.beginPath(); g.arc(x, y, size * 0.72, 0, Math.PI * 2); g.fill(); }
+  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, x, y);
+  g.fillStyle = color; g.fillText(text, x, y);
+  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; const sy = y + size * (disc ? 1.05 : 0.85); g.lineWidth = 6; g.strokeText(sub, x, sy); g.fillStyle = "#eef2fb"; g.fillText(sub, x, sy); }
 }
-// ボスとレーンの欄の中に出す文字（横向きでは縮めた欄に合わせる）
 const songLabel = () => SONG.endless ? BGM.title : songBuffer ? "差し替えた曲" : SONG.title;
-function panelText(...a) { g.save(); g.scale(PS, PS); centerText(...a); g.restore(); }
+// 文字を出す場所：案内はゲートの上、判定はゲートの上の端、レベルアップは右上
+const msgPos = () => LAND ? { x: W / 2 + 110, y: 64 } : { x: W / 2, y: GATE.y - GATE.h / 2 - 110 };
+const judgePos = () => LAND ? { x: GATE.x, y: GATE.y - GATE.h * 0.3 } : { x: GATE.x, y: GATE.y - GATE.h / 2 - 20 };
+const levelPos = () => LAND ? { x: W / 2 + 110, y: 64 } : { x: W / 2, y: GATE.y + GATE.h * 0.3 };   // 縦は判定の文字と重ならないようゲートの下のほう
+function panelText(text, size, _y, color, sub, disc) { const c = disc ? { x: GATE.x, y: GATE.y - GATE.h * 0.12 } : msgPos(); centerText(text, size, c.y, color, sub, c.x, disc); }
 
 function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
@@ -1220,7 +1298,7 @@ function frame() {
   if (SONG.endless && G.t0 != null && !G.finished) {
     extendEndless(G, t);
     let cur = null; for (let i = G.beats.length - 1; i >= 0; i--) if (G.beats[i].time <= Math.max(0, t)) { cur = G.beats[i]; break; }
-    APPROACH = 2.0 * Math.min(1, 120 / (cur ? cur.bpm : ENDLESS_RULE.bpm1));
+    APPROACH = LOOK * Math.min(1, 120 / (cur ? cur.bpm : ENDLESS_RULE.bpm1));
   }
 
   g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
@@ -1242,7 +1320,7 @@ function frame() {
   } else if (mode === "demo") {
     const grd = g.createLinearGradient(0, CAM.y, 0, H); grd.addColorStop(0, "#141a33"); grd.addColorStop(1, "#232c55");
     g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
-    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("DEMO（自動プレイ）", CAM.x + 20, CAM.y + 16);
+    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "bottom"; g.fillText("DEMO（自動プレイ）", 20, H - 20);
     joints = demoJoints(t);
     if (!G.finished && G.overT == null) updateJudging(joints, t);
   }
@@ -1258,38 +1336,33 @@ function frame() {
     if (pos.ok) { ghostG.clearRect(0, 0, CAM.w, CAM.h); drawPictogram(ghostG, POSES.attention.angles, GUIDE_BOX, "#3ddc97", 0.2); }
     g.save(); g.globalAlpha = pos.ok ? 0.5 : 0.38; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
     if (G.okSince != null && now - G.okSince >= POS_HOLD) beginSong(G);
-  } else {
-    const guide = G.notes.find(n => !n.grade); // いま決めるべきノーツ
-    if (guide && guide.time - t < ACCEPT + 0.5) {
-      const a = Math.min(1, (ACCEPT + 0.5 - (guide.time - t)) / 0.4) * 0.3;
-      ghostG.clearRect(0, 0, CAM.w, CAM.h);
-      drawPictogram(ghostG, POSES[guide.pose].angles, GUIDE_BOX, "#ffd23f", 0.2);
-      g.save(); g.globalAlpha = a; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
-    }
   }
-  // 自分の棒人間（いちばん近いノーツとの一致を色で表示）
+  // 床（奥行きレーン）→ 自分の棒人間 → 判定ゲート → カード の順に重ねる
+  if (G.phase !== "position") drawFloor(t);
+  // 自分の棒人間：受付中だけ一致を色で見せる。判定した瞬間の色は少しのあいだ固定し、次のポーズへ移る途中は白
   if (joints) {
-    let focus = G.notes.find(n => !n.grade); if (focus && focus.time - t > APPROACH) focus = null;
-    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip();
-    drawSkeleton(joints, focus ? matchPose(joints, POSES[focus.pose]).per : undefined);
-    g.restore();
+    const focus = G.notes.find(n => !n.grade), open = focus && G.phase === "play" && t >= focus.time - WIN_BEFORE;
+    const per = G.snap && t - G.snap.t < 0.4 ? G.snap.per : open ? matchPose(joints, POSES[focus.pose]).per : undefined;
+    drawSkeleton(joints, per);
   }
-  g.save(); g.scale(PS, PS); g.beginPath(); g.rect(0, 0, PW, LANE.y + LANE.h); g.clip(); drawHud(t); drawLane(t); g.restore(); // 横向きでカードがカメラにはみ出さないよう切る
-  drawFx(t);
+  if (G.phase !== "position") { drawGate(t); drawNotes(t); }
   if (SONG.endless || G.bonusT != null) drawFever(t);
-  if (G.bonusT != null) { g.save(); g.scale(PS, PS); pictBonus.title(g, PW / 2, LANE.y + LANE.h * 0.42, t - G.bonusT, 96, PW - 60); g.restore(); }
+  g.save(); g.scale(HS, HS); drawHud(t); g.restore();
+  if (G.phase !== "position") drawNext(t);
+  drawFx(t);
+  if (G.bonusT != null) pictBonus.title(g, W / 2, LAND ? 70 : GATE.y - GATE.h / 2 - 100, t - G.bonusT, LAND ? 70 : 90, LAND ? 640 : W - 60);
 
   // 開始前の案内とカウント
   if (G.phase === "position") {
     const hold = G.okSince == null ? 0 : Math.min(1, (actx.currentTime - G.okSince) / POS_HOLD);
-    panelText("白い人型に重なろう", 50, LANE.y + LANE.h * 0.4, "#eef2fb", pos.msg);
+    panelText("白い人型に重なろう", 50, 0, "#eef2fb", pos.msg);
     g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = "rgba(238,242,251,.75)";
     g.fillText("画面をタップすると、このまま始めます", camCX(), H - 40);
     if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    panelText(String(Math.ceil(-t)), 120, LANE.y + LANE.h * 0.45, "#ffd23f", (mode === "demo" ? "まもなくスタート" : "その場所でスタート！") + `　♪ ${songLabel()}`);
-  } else if (t < 4 * G.spb) panelText("READY", 90, LANE.y + LANE.h * 0.45, "#eef2fb", `♪ ${songLabel()}`);
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); panelText(n === 1 ? "GO!" : String(n - 1), 120, LANE.y + LANE.h * 0.45, "#ffd23f"); }
+    panelText(String(Math.ceil(-t)), 120, 0, "#ffd23f", (mode === "demo" ? "まもなくスタート" : "その場所でスタート！") + `　♪ ${songLabel()}`, true);
+  } else if (t < 4 * G.spb) panelText("READY", 90, 0, "#eef2fb", `♪ ${songLabel()}`);
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); panelText(n === 1 ? "GO!" : String(n - 1), 120, 0, "#ffd23f", null, true); }
   // 進行バー
   if (Number.isFinite(G.endTime)) {
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
@@ -1391,19 +1464,23 @@ $("songInput").addEventListener("change", async (ev) => {
     setStatus(`曲を「${f.name}」に差し替えました（${songBuffer.duration.toFixed(1)}秒）。BPMと0拍目の位置を曲に合わせてください。`);
   } catch { setStatus("この曲ファイルは読み込めませんでした。mp3 か m4a で試してください。", true); }
 });
-$("btnResetSong").addEventListener("click", () => { songBuffer = null; $("bpm").value = SONG.bpm; $("offset").value = SONG.offset; renderSongs(); setStatus("仮BGMに戻しました"); });
+$("btnResetSong").addEventListener("click", () => { songBuffer = null; $("bpm").value = SONG.bpm; $("offset").value = SONG.offset; renderSongs(); setStatus("元の曲に戻しました"); });
 
 // ---------- 初期化 ----------
 try { await document.fonts.load(FONT(40)); } catch {}
 if (IS_ENDLESS) {
-  document.title = "限界チャレンジ！";
+  document.title = "限界チャレンジ！｜ピクトゲート！";
   $("pageTitle").innerHTML = "限界<span>チャレンジ！</span>";
   $("pageTag").textContent = "ライフが尽きるまで";
   $("pickLogo").innerHTML = "限界<span>チャレンジ！</span>";
   $("howto").textContent = "ハート3個がなくなるまでポーズを決めつづけよう。BADでハートが1個へる。20秒で☆2、40秒からは5秒ごとにだんだん速くなる（上限なし）！10コンボごとに1ポーズの基礎点が625点アップ！";
   $("songInput").closest("details").hidden = true;
 }
-$("btnDiffBack").addEventListener("click", () => { pickStep = "diff"; renderSongs(); setStatus("難易度をえらんでください"); });
+$("btnDiffBack").addEventListener("click", () => {
+  if (pickStep !== "song") { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); return; }
+  pickStep = "diff"; renderSongs(); setStatus("難易度をえらんでください");
+});
+if (!IS_ENDLESS) $("pageTag").textContent = `ピクトゲート！ ・ 難易度${DIFFS.length}つ・全${LIST_SONGS.length}曲`;
 applyJudge(SONG); renderSongs(); drawAttract();
 if (IS_ENDLESS && BGM_CHOICE !== "random" && BGM.audio) loadSongAudio(BGM).catch(() => {});
 try {
