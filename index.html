@@ -58,6 +58,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .info.empty { border-color: var(--line); }
 .info canvas { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 12px; background: #0b0f1d; }
 .info h3 { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; margin: 0; text-wrap: balance; }
+.goal { font-family: var(--font-display); font-weight: 400; margin: 0; font-size: clamp(1.9rem, 9vw, 2.6rem); line-height: 1.1; color: #ff4fa3; text-shadow: 0 3px 0 #5a0f36; letter-spacing: .04em; text-align: center; }
+.flow { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
+.flow li { background: #0b0f1d; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.flow li.arr { background: none; border: 0; padding: 0; color: var(--accent); }
+.flow li:last-child { border-color: #ff4fa3; color: #ff4fa3; }
 .catch { font-family: var(--font-display); color: var(--accent); font-size: 1.05rem; margin: 0; }
 .info p.desc { margin: 0; color: var(--muted); font-size: .9rem; }
 .info p.best { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -106,6 +111,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   </div>
   <div class="info" id="info">
     <canvas id="infoArt" width="640" height="360" aria-label="ゲームの説明の絵"></canvas>
+    <p class="goal" id="infoGoal" hidden></p>
+    <ul class="flow" id="infoFlow" aria-label="あそびの流れ"></ul>
     <h3 id="infoTitle"></h3>
     <p class="catch" id="infoCatch"></p>
     <p class="desc" id="infoDesc"></p>
@@ -123,15 +130,18 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 // =====================================================================
 const SLOTS = [
   { title: "たのしくポーズ", sub: "ピクトビート", href: "pictbeat.html", pose: "banzai", art: "pictbeat",
+    goal: "ボスを倒せ！", flow: ["ポーズ成功", "ボスにダメージ", "ボス撃破！"],
     catch: "タイミングでポーズをきめる！",
-    desc: "右から流れてくるポーズを、左の枠に届くまでにまねしよう。決まるたびにボスにダメージ。難易度（かんたん・ふつう）をえらんでから曲をえらぶ。全4曲（新曲「Hold That Pose」「Freeze the Frame」あり）。" },
+    desc: "右から流れてくるポーズを、左の枠にちょうど重なるタイミングでまねしよう。決まるたびにボスにダメージ、曲が終わるまでに倒せば勝ち！倒したあとはBONUS TIME。難易度（かんたん・ふつう）をえらんでから曲をえらぶ。全4曲（新曲「Hold That Pose」「Freeze the Frame」あり）。" },
   { title: "限界チャレンジ！", sub: "①限界！たのしくポーズ", href: "pictbeat.html#endless", pose: "star", art: "genkai", cls: "genkai",
     bests: [["①ポーズ", "pictgate.best.endless1"], ["②プランク", "pictgate.best.plank"]],
+    goal: "ボスを倒せ！", flow: ["ポーズ成功", "ボスにダメージ", "撃破したら限界まで！"],
     catch: "ライフが尽きるまでポーズ！",
-    desc: "①限界！たのしくポーズ：ハート3個がなくなるまでポーズを決めつづける。だんだん速くなる。②限界！プランク：スマホを床に置いてプランク。キープするほど点が入り、くずれたら終わり。" },
+    desc: "①限界！たのしくポーズ：ポーズを決めてボスにダメージ。倒したあとも、ハート3個がなくなるまでポーズを決めつづける。だんだん速くなる。②限界！プランク：スマホを床に置いてプランク。キープするほど点が入り、くずれたら終わり。" },
   { title: "バーピー", sub: "バーピージャンプ", href: "burpee.html", pose: "jump", art: "burpee", cls: "burpee",
     bests: [["バーピー", "pictgate.best.burpee"]],
-    catch: "60秒で10回やってボスを倒せ！",
+    goal: "ボスを倒せ！", flow: ["1ステップ成功", "ボスにダメージ", "10回で撃破！"],
+    catch: "60秒で10回やりきれ！",
     desc: "立つ → 腕立ての姿勢 → ジャンプ の3ステップを順番に。1ステップ決まるたびにボスにダメージ。60秒以内に10回できたらボス撃破！残り時間もボーナス点になる。" },
   null, null, null,
 ];
@@ -298,6 +308,13 @@ function renderInfo() {
   const gm = SLOTS[selected];
   $("info").classList.toggle("empty", !gm);
   $("infoTitle").textContent = gm ? gm.title : "あき枠";
+  // いちばん大きく「ボスを倒せ！」と、ポーズ成功 → ダメージ → 撃破 の流れ
+  $("infoGoal").hidden = !(gm && gm.goal); $("infoGoal").textContent = gm && gm.goal || "";
+  const fl = $("infoFlow"); fl.textContent = ""; fl.hidden = !(gm && gm.flow);
+  if (gm && gm.flow) gm.flow.forEach((txt, i) => {
+    if (i) { const a = document.createElement("li"); a.className = "arr"; a.textContent = "▶"; a.setAttribute("aria-hidden", "true"); fl.appendChild(a); }
+    const li = document.createElement("li"); li.textContent = txt; fl.appendChild(li);
+  });
   $("infoCatch").textContent = gm ? gm.catch : "準備中";
   $("infoDesc").textContent = gm ? gm.desc : "ここに新しいゲームが入る予定です。";
   $("btnPlay").style.visibility = gm ? "visible" : "hidden";
