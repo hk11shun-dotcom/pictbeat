@@ -58,10 +58,6 @@ body.land .result-title { font-size: 2rem !important; } body.land .result-score 
 #resultPanel .controls { position: sticky; bottom: 0; background: rgba(13,17,36,.97); padding: 8px 0 12px; margin-top: auto; }
 #resultPanel .controls button { flex: 1 1 90px; padding: 10px 8px; }
 .nw { white-space: nowrap; }
-.clipbox { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-.clipbox small { color: var(--muted); font-size: .75rem; }
-.clipbtn { flex: none; width: 100%; background: #26244a; border-color: #7f6cff; }
-.clipprev { width: min(46%, 200px); aspect-ratio: 9 / 16; border-radius: 12px; border: 2px solid var(--accent); background: #000; }
 .logo { font-family: var(--font-display); font-size: clamp(2rem, 11vw, 3.2rem); line-height: 1.05; }
 .logo.small { font-size: clamp(1.6rem, 8vw, 2.4rem); }
 .songs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
@@ -169,7 +165,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <summary>あそびかた・しくみ</summary>
     <ul>
       <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。画面まん中の白い人型（ゲート）に重なると曲が始まります。</li>
-      <li>ノーツ（黄色いカード）は右上の奥に現れて、約3秒かけてまん中のゲートまで近づいてきます。受付はゲートに重なる0.5秒前から0.6秒後まで（ゲートが緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK。ゲートちょうど（0.3秒前〜0.4秒後）に決めて一致度が PERFECTライン 以上なら PERFECT。間に合わなければ BAD です。</li>
+      <li>ノーツ（黄色いカード）は右上の奥に現れて、約3秒かけてまん中のゲートまで近づいてきます。受付はゲートに重なる0.5秒前から0.45秒後まで（ゲートが緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK。ゲートちょうど（0.3秒前〜0.3秒後）に決めて一致度が PERFECTライン 以上なら PERFECT。間に合わなければ BAD です。</li>
       <li>腕・脚の8部位の向きをお手本と比べます。かんたん：12°以内で満点・50°で0点、1か所でも約35°ずれたら不成立、キープ0.25秒、OKライン75%。ふつう（ゆるめ）：18°以内で満点・65°で0点、1か所のずれは約55°まで許す、キープ0.15秒、OKライン60%。ふつうで増えるポーズ（ひざタッチ・しゃがむ・大の字・片足横・ななめ）はさらにゆるく、角度の許容1.25倍・1か所のずれは問わない・OKライン10%下げ。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
@@ -358,9 +354,9 @@ const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まる
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
 let APPROACH = 3.0;         // ノーツが奥に現れてからゲートに届くまで（秒）。BPM120より速い曲は短くする
 // 「枠ちょうど」判定（2026-12-05）：カードが枠に重なる瞬間にポーズを決める。
-//  受付は枠の 0.5秒前〜0.6秒後（カメラの認識が少し遅れるので、後ろを長めに）。
-//  ポーズが決まった瞬間（キープし始めた時刻）が、ちょうどに近いほどPERFECT（0.3秒前〜0.4秒後）。外れるとOK
-const WIN_BEFORE = 0.5, WIN_AFTER = 0.6, PERF_BEFORE = 0.3, PERF_AFTER = 0.4;   // 2026-12-05 依頼で前後とも広げた（前は 0.3/0.5、PERFECT 0.2/0.3）
+//  受付は枠の 0.5秒前〜0.45秒後（カメラの認識が少し遅れるので、後ろを長めに）。
+//  ポーズが決まった瞬間（キープし始めた時刻）が、ちょうどに近いほどPERFECT（0.3秒前〜0.3秒後）。外れるとOK
+const WIN_BEFORE = 0.5, WIN_AFTER = 0.45, PERF_BEFORE = 0.3, PERF_AFTER = 0.3;   // 2026-12-05：前は広げ（0.3→0.5）、後ろは少し厳しく（0.6→0.45、PERFECTは0.4→0.3）
 let HOLD = 0.25;            // ポーズをこの秒数キープして初めて成立（一瞬かすっただけでは決まらない）
 let ACCEPT = 0.8;            // いまは判定には使わず、カメラの上にお手本を出し始めるタイミングだけに使う
 const BONUS_RATE = 1.2;     // ボス撃破後（BONUS TIME）の基礎点の倍率
@@ -705,7 +701,6 @@ function newGame(m, rolled) {
   };
   // ボスの強さ：全部PERFECTならノーツの75%くらいで倒せる（金縁ノーツの大ダメージも数に入れる）
   { const golds = game.notes.filter(n => n.gold).length, dp = BOSS_HP / Math.max(1, (game.notes.length + golds * (GOLD_DMG - 1)) * DEFEAT_AT); game.dmg = { PERFECT: dp, OK: dp * 0.8 }; }
-  game.shots = [];   // 決めポーズの写真（リザルトの共有クリップ用）
   curJudge = null; if (SONG.endless) useJudge(SONGS[0].judge);
   // カードが重ならないよう、BPM120より速い曲はノーツの流れも速くする
   APPROACH = LOOK * Math.min(1, 120 / (SONG.endless ? ENDLESS_RULE.bpm1 : SONG_BPM()));
@@ -830,7 +825,6 @@ function judge(n, grade, t) {
   G.fx.push({ kind: "gate", t, grade });
   if (grade !== "BAD") {
     if (n.gold) { G.fx.push({ kind: "gold", t }); tone(G.bus, actx.currentTime + 0.01, "triangle", 1568, 0.2, 0.12); tone(G.bus, actx.currentTime + 0.09, "triangle", 2093, 0.2, 0.25); }
-    takeShot(n, grade);
   }
   if (n.perSnap) G.snap = { per: n.perSnap, t };   // 判定した瞬間の骨格の色を少しのあいだ固定して見せる
   if (grade === "BAD") {
@@ -933,104 +927,12 @@ function finish() {
   back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
   const pick = el("button", null, "曲をえらぶ"); pick.type = "button";
   pick.addEventListener("click", () => { p.hidden = true; $("titlePanel").hidden = false; $("controls").hidden = false; game = null; renderSongs(); });
-  const clip = clipButton(G, { win, title: win ? "撃破！" : "にげられた…", sub: `たのしくポーズ「${SONG.title}」`, line: `ランク ${rank} ・ PERFECT ${G.counts.PERFECT}` });
-  if (clip) p.append(clip);
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, pick, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = true; window.pictSfx?.[win ? "win" : "lose"](); } }, 1300); // 勝ち・負けの曲
 }
 
-// ---------- 決めポーズの共有クリップ ----------
-//  ポーズが決まった瞬間を写真に残し（カメラのときは自分の映像、デモはゲーム画面）、リザルトで縦動画（540×960）にする。
-//  動画はこの端末の中だけで作る。共有ボタンを押したときだけ、iPhoneの共有シート（LINE・写真に保存など）に渡す
-// 判定はフレームの途中で起きるので、写真はそのフレームを描き終えてから撮る
-function takeShot(n, grade) { const G = game; if (G && G.shots && G.shots.length + (G.pendingShots || []).length < 24) (G.pendingShots ||= []).push([n, grade]); }
-function flushShots() {
-  const G = game; if (!G || !G.pendingShots || !G.pendingShots.length) return;
-  for (const [n, grade] of G.pendingShots.splice(0)) snapShot(n, grade);
-}
-function snapShot(n, grade) {
-  const G = game;
-  const c = document.createElement("canvas"); c.width = 360; c.height = 640; const x = c.getContext("2d");
-  x.fillStyle = "#141936"; x.fillRect(0, 0, 360, 640);
-  if (mode !== "demo" && video.videoWidth) {
-    const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(360 / vw, 640 / vh), dw = vw * sc, dh = vh * sc;
-    x.save(); if (mirror) { x.translate(360, 0); x.scale(-1, 1); } x.drawImage(video, (360 - dw) / 2, (640 - dh) / 2, dw, dh); x.restore();
-  } else {
-    const sw = GATE.w + 80, sh = sw * 640 / 360;
-    x.drawImage(cv, GATE.x - sw / 2, GATE.y - sh / 2, sw, sh, 0, 0, 360, 640);
-  }
-  G.shots.push({ c, grade, name: POSES[n.pose].name, gold: !!n.gold, pose: n.pose });
-}
-function clipFrame(x, G, shots, t, per, info) {
-  const Wc = 540, Hc = 960, i = Math.min(shots.length - 1, Math.floor(t / per));
-  x.fillStyle = "#0d1124"; x.fillRect(0, 0, Wc, Hc);
-  if (t < shots.length * per) {
-    const sh = shots[i], k = (t - i * per) / per, z = 1.08 - 0.08 * Math.min(1, k * 2);
-    x.save(); x.translate(Wc / 2, Hc / 2); x.scale(z, z); x.drawImage(sh.c, -Wc / 2, -Hc / 2, Wc, Hc); x.restore();
-    if (k < 0.12) { x.fillStyle = `rgba(255,255,255,${0.6 * (1 - k / 0.12)})`; x.fillRect(0, 0, Wc, Hc); }   // シャッターの光
-    // 上に判定、下にポーズの名前とお手本
-    x.fillStyle = "rgba(13,17,36,.72)"; x.fillRect(0, 0, Wc, 120); x.fillRect(0, Hc - 170, Wc, 170);
-    x.textAlign = "center"; x.textBaseline = "middle"; x.font = FONT(64); x.fillStyle = sh.gold ? "#ffcc33" : COLORS[sh.grade]; x.fillText(sh.gold ? `★${sh.grade}` : sh.grade, Wc / 2, 62);
-    x.save(); x.translate(70, Hc - 85); roundRectOn(x, -42, -62, 84, 124, 10); x.fillStyle = "#ffd23f"; x.fill();
-    drawPictogram(x, POSES[sh.pose].angles, { x: -38, y: -58, w: 76, h: 116 }, "#1a1400", 0.2); x.restore();
-    x.textAlign = "left"; x.font = FONT(44); x.fillStyle = "#eef2fb"; x.fillText(sh.name, 130, Hc - 100);
-    x.font = `700 24px "Zen Kaku Gothic New", sans-serif`; x.fillStyle = "#9aa4c2"; x.fillText(`${i + 1} / ${shots.length}`, 130, Hc - 50);
-  } else {
-    // さいごに結果のカード
-    const k = Math.min(1, (t - shots.length * per) / 0.3);
-    x.globalAlpha = k; x.textAlign = "center"; x.textBaseline = "middle";
-    x.font = FONT(80); x.fillStyle = info.win ? "#ffd23f" : "#eef2fb"; x.fillText(info.title, Wc / 2, 330);
-    x.font = FONT(36); x.fillStyle = "#9aa4c2"; x.fillText(info.sub, Wc / 2, 420, Wc - 60);
-    x.font = FONT(96); x.fillStyle = "#eef2fb"; x.fillText(G.score.toLocaleString("ja-JP"), Wc / 2, 540);
-    x.font = FONT(40); x.fillStyle = "#7fe7ff"; x.fillText(info.line, Wc / 2, 640);
-    x.globalAlpha = 1;
-  }
-  x.textAlign = "right"; x.textBaseline = "alphabetic"; x.font = FONT(26); x.fillStyle = "rgba(255,210,63,.9)"; x.fillText("ピクトゲート！", Wc - 20, Hc - 16 - (t < shots.length * per ? 150 : 0));
-}
-function roundRectOn(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
-async function makeClip(G, info) {
-  const shots = G.shots.slice(-12), per = 0.55, total = shots.length * per + 1.8;
-  const c = document.createElement("canvas"); c.width = 540; c.height = 960; const x = c.getContext("2d");
-  const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
-  const type = types.find(tp => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(tp));
-  clipFrame(x, G, shots, 0, per, info);
-  const rec = new MediaRecorder(c.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 2500000 } : undefined);
-  const chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-  const stopped = new Promise(r => { rec.onstop = r; });
-  rec.start(250);
-  const t0 = performance.now();
-  await new Promise(res => { const step = () => { const t = (performance.now() - t0) / 1000; clipFrame(x, G, shots, t, per, info); if (t < total) requestAnimationFrame(step); else res(); }; step(); });
-  rec.stop(); await stopped;
-  const mime = (rec.mimeType || type || "video/webm").split(";")[0];
-  return new File(chunks, `pictgate-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime });
-}
-// リザルトに「決めポーズ動画」ボタンを足す
-function clipButton(G, info) {
-  if (!G.shots || !G.shots.length || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
-  const wrap = document.createElement("div"); wrap.className = "clipbox";
-  const b = document.createElement("button"); b.type = "button"; b.className = "clipbtn"; b.textContent = `🎬 決めポーズ動画をつくる（${Math.min(12, G.shots.length)}枚）`;
-  const note = document.createElement("small"); note.textContent = "動画はこのスマホの中だけで作ります";
-  wrap.append(b, note);
-  let file = null;
-  b.addEventListener("click", async () => {
-    if (file) {   // 2回目のタップで共有（iPhoneは、タップした直後でないと共有シートが開けないため）
-      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "ピクトゲート！" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-      return;
-    }
-    b.disabled = true; b.textContent = "動画をつくっています…";
-    try {
-      file = await makeClip(G, info);
-      const v = document.createElement("video"); v.src = URL.createObjectURL(file); v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.className = "clipprev";
-      wrap.insertBefore(v, b); v.play().catch(() => {});
-      b.disabled = false; b.textContent = navigator.canShare ? "📤 動画を共有・保存する" : "💾 動画を保存する";
-      note.textContent = navigator.canShare ? "LINEやカメラロールに保存できます" : "ファイルとして保存します";
-    } catch (e) { console.error(e); b.disabled = false; b.textContent = "動画をつくれませんでした（もう一度）"; file = null; }
-  });
-  return wrap;
-}
-
+// 決めポーズの共有動画は shun の判断で外した（コードは archive/index-with-clip.html）
 function finishEndless(G) {
   const prev = loadBest(), record = mode === "camera";
   if (record && G.score > prev) { saveBest(G.score); G.newBest = true; }
@@ -1056,8 +958,6 @@ function finishEndless(G) {
   again.addEventListener("click", () => newGame(mode));
   const back = el("button", null, "メニューへ"); back.type = "button";
   back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
-  const clip = clipButton(G, { win: G.newBest, title: G.newBest ? "ベスト更新！" : "限界チャレンジ", sub: `がんばった時間 ${time} ・ 最高BPM ${G.maxBpm}`, line: `最大コンボ ${G.maxCombo}` });
-  if (clip) p.append(clip);
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = true; renderSongs(); } }, 1300); // リザルトの中のボタンを使う
@@ -1553,7 +1453,6 @@ function frame() {
     g.fillStyle = "#ffd23f"; g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
   }
 
-  flushShots();
   if (!G.finished && (t > G.endTime || (G.overT != null && t > G.overT + 1.6))) finish();
 }
 // 向きが変わったら配置を切り替える（判定は角度なので、プレイ中もそのまま続けられる）
