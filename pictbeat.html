@@ -364,14 +364,15 @@ const BOSS_HP = 100, PTS = { PERFECT: 1000, OK: 600 };
 const DEFEAT_AT = 0.75;      // 全部PERFECTなら、曲のノーツの75%くらいでボスを倒せる強さ（OKは8割のダメージ）
 
 // ---------- 画面のレイアウト ----------
-// 「奥行き・斜め」方式（2026-12-05）：カメラ映像は画面いっぱい。まん中の判定ゲートに自分の姿を重ね、
+// 「奥行き・斜め」方式（2026-12-05）：背景は暗い無地でカードをはっきり見せる。カメラ映像は左上（横は右上）の小窓。
+// 小窓で見つけた自分の骨格を、まん中の判定ゲートに大きく重ねて描く。
 // ノーツは右上の奥から直線のレーンで手前のゲートへ近づいてくる（遠いほど小さい・先読み約3枚）。
 // 縦は 720×(1280〜1560)、横は 1280×720。ボスと得点の欄は 720×204 の座標で描き、横では HS 倍に縮めて左上に置く
 // （横に流れる前の版は archive/index-before-diag.html）
 const HUD_W = 720, HUD_H = 204;
 const PERSP = 5;           // 遠近の強さ（奥のカードがどれだけ小さくなるか）
 const LOOK = 3.0;          // 何秒先のノーツまで見せるか（BPM120で約3枚。速い曲は短くしてカードを詰めすぎない）
-let LAND = false, W = 720, H = 1280, HS = 1, CAM = { x: 0, y: 0, w: 720, h: 1280 }, GUIDE_BOX = null, GATE = null, FAR = null, NEXTBOX = null;
+let LAND = false, W = 720, H = 1280, HS = 1, CAM = { x: 0, y: 0, w: 720, h: 1280 }, GUIDE_BOX = null, GATE = null, FAR = null;
 const camCX = () => W / 2;
 const ENEMY = { x: 105, y: 112, r: 78 };   // ボス（大きめ。表情は boss.js）。ボスと得点の欄の座標
 const HPBAR = { x: 210, y: 40, w: 490, h: 28 };
@@ -384,13 +385,13 @@ const portH = () => Math.round(Math.min(1560, Math.max(1280, 720 * innerHeight /
 function fitStage() { const st = document.getElementById("stage"); st.style.aspectRatio = `${W} / ${H}`; st.style.setProperty("--ar", String(W / H)); }
 function applyLayout(land) {
   LAND = land; W = land ? 1280 : 720; H = land ? 720 : portH(); HS = land ? 0.6 : 1;
-  CAM = { x: 0, y: 0, w: W, h: H };
+  // カメラの小窓（前は画面いっぱいだったが、カードが見えにくいので小窓に。画面いっぱい版は archive/index-diag-fullcam.html）
+  CAM = land ? { x: W - 16 - 300, y: 16, w: 300, h: 225 } : { x: 16, y: HUD_H + 12, w: 230, h: 306 };
   // 判定ゲート（自分の姿を重ねる枠）・ノーツが出てくる奥の点・NEXT欄
   const gh = land ? H * 0.78 : H * 0.52;
   GATE = { x: W / 2, y: land ? H * 0.56 : H * 0.655, h: gh, w: gh * 0.62 };
   FAR = land ? { x: W * 0.7, y: H * 0.22 } : { x: W * 0.8, y: H * 0.25 };
-  NEXTBOX = land ? { x: W - 170, y: 20, w: 150 } : { x: 20, y: HUD_H + 16, w: 100 };
-  GUIDE_BOX = { x: GATE.x - GATE.w / 2, y: GATE.y - GATE.h / 2, w: GATE.w, h: GATE.h };
+  GUIDE_BOX = { x: CAM.w * 0.18, y: CAM.h * 0.05, w: CAM.w * 0.64, h: CAM.h * 0.9 };   // 小窓の中の立ち位置の人型（小窓の座標）
   cv.width = W; cv.height = H; ghost.width = CAM.w; ghost.height = CAM.h;
   document.body.classList.toggle("land", land); fitStage();
 }
@@ -531,10 +532,10 @@ function matchPose(J, target) {
   return { score: sum / LIMBS.length * 100, per, minLimb };
 }
 
-// カメラ映像を画面いっぱいに広げる
+// カメラ映像を小窓に収める
 function camFit() {
   const vw = video.videoWidth, vh = video.videoHeight;
-  const s = Math.max(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; // 画面いっぱい（はみ出しは切る）
+  const s = Math.min(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; // 小窓に全体が収まるように
   return { dx: CAM.x + (CAM.w - dw) / 2, dy: CAM.y + (CAM.h - dh) / 2, dw, dh };
 }
 function toJoints(lm) {
@@ -573,7 +574,7 @@ function demoJoints(t) {
     let d = ((next ? next[key] : prev[key]) - prev[key]) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
     ang[key] = prev[key] + d * k + Math.sin(t * 3 + key.length * 1.7 + key.charCodeAt(1)) * 4;
   }
-  const S = GATE.h * 0.36, cx = GATE.x, top = GATE.y - GATE.h * 0.36 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 4; // ゲートにちょうど重なる大きさ
+  const GB = guideRect(), S = GB.h * 0.36, cx = GB.x + GB.w / 2, top = GB.y + GB.h * 0.14 + Math.sin(t * Math.PI * 2 * SONG_BPM() / 60) * 2; // 小窓の人型にちょうど重なる大きさ
   const T = (x, y) => ({ x: cx + x * S, y: top + y * S });
   const dir = (deg, len, p) => ({ x: p.x + Math.cos(deg * Math.PI / 180) * len * S, y: p.y - Math.sin(deg * Math.PI / 180) * len * S });
   const J = { nose: T(0, -0.25), LS: T(-0.16, 0.1), RS: T(0.16, 0.1), LH: T(-0.1, 1.0), RH: T(0.1, 1.0) };
@@ -972,8 +973,15 @@ function drawPictogram(c, angles, box, color, thick = 0.14) {
 }
 function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
-function drawSkeleton(J, per) {
-  const lw = 13; g.lineCap = "round"; g.lineJoin = "round";
+// 小窓の人型の位置（画面の座標）と、小窓の骨格をゲートの大きさに写す
+const guideRect = () => ({ x: CAM.x + GUIDE_BOX.x, y: CAM.y + GUIDE_BOX.y, w: GUIDE_BOX.w, h: GUIDE_BOX.h });
+function toGate(J) {
+  const GB = guideRect(), k = GATE.h / GB.h, out = {};
+  for (const key in J) { const p = J[key]; out[key] = p ? { x: GATE.x + (p.x - (GB.x + GB.w / 2)) * k, y: GATE.y - GATE.h / 2 + (p.y - GB.y) * k } : p; }
+  return out;
+}
+function drawSkeleton(J, per, lw = 13) {
+  g.lineCap = "round"; g.lineJoin = "round";
   const line = (a, b, color, w = lw) => { if (!a || !b) return; g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
   const mid = (a, b) => a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : (a || b);
   const sh = mid(J.LS, J.RS), hp = mid(J.LH, J.RH);
@@ -984,7 +992,7 @@ function drawSkeleton(J, per) {
     line(J[L.a], J[L.b], col);
   }
   if (J.nose) {
-    const r = J.LS && J.RS ? Math.max(Math.hypot(J.LS.x - J.RS.x, J.LS.y - J.RS.y) * .32, 18) : 22;
+    const r = J.LS && J.RS ? Math.max(Math.hypot(J.LS.x - J.RS.x, J.LS.y - J.RS.y) * .32, lw * 1.4) : lw * 1.7;
     g.fillStyle = "#ffffff"; g.beginPath(); g.arc(J.nose.x, J.nose.y, r, 0, Math.PI * 2); g.fill();
   }
 }
@@ -1183,16 +1191,6 @@ function drawNotes(t) {
     drawCard(n, laneX(dt), cy, h, a, s, s > 0.55);
   }
 }
-// NEXT欄：ゲートに向かっているカードの、さらに次の2ポーズ
-function drawNext(t) {
-  const G = game, B = NEXTBOX, w = B.w;
-  const rest = G.notes.filter(n => !n.grade && n.time > t);
-  const list = rest.slice(1, 3); if (!list.length) return;
-  g.save(); roundRect(B.x, B.y, w, w * 2.2 + 30, 14); g.fillStyle = "rgba(10,13,30,.72)"; g.fill();
-  g.fillStyle = "#9aa4c2"; g.font = FONT(Math.round(w * 0.2)); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("NEXT", B.x + w / 2, B.y + 20);
-  list.forEach((n, k) => drawCard(n, B.x + w / 2, B.y + 38 + w * 0.5 + k * w * 1.08, w * 0.98, k ? 0.6 : 0.92, 0.4, false));
-  g.restore();
-}
 function drawFx(t) {
   const G = game;
   G.fx = G.fx.filter(f => t - f.t < 1.6);
@@ -1220,7 +1218,7 @@ function drawFx(t) {
       // 「白い人型に重なろう」と同じ位置に0.3秒だけ
       const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1, M = msgPos();
       g.save(); g.translate(M.x, M.y); g.scale(s, s); g.translate(-M.x, -M.y);
-      centerText("ラストスパート！", 72, M.y, "#ff3b3b", null, M.x); g.restore();
+      centerText("ラストスパート！", 72, M.y, "#ff3b3b", null, M.x, false, M.w); g.restore();
     }
     if (f.kind === "gate" && k < 0.35) {
       // 判定ゲートが判定の色に光って広がる（文字より先に色で伝える）
@@ -1271,25 +1269,26 @@ function drawFx(t) {
     g.save(); g.globalAlpha = k < 1.2 ? 1 : 1 - (k - 1.2) / 0.4;
     g.font = FONT(66); g.textAlign = "center"; g.textBaseline = "middle";
     const M = msgPos();
-    g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", M.x, M.y);
-    g.fillStyle = "#ffd23f"; g.fillText("ボス撃破！", M.x, M.y); g.restore();
+    g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", M.x, M.y, M.w);
+    g.fillStyle = "#ffd23f"; g.fillText("ボス撃破！", M.x, M.y, M.w); g.restore();
   }
 }
 
-function centerText(text, size, y, color, sub, x = W / 2, disc = false) {
+function centerText(text, size, y, color, sub, x = W / 2, disc = false, mw = W - 40) {
   g.font = FONT(size); g.textAlign = "center"; g.textBaseline = "middle";
   // カウントの数字は暗い円の上に（カードの黄色に溶けないように）
   if (disc) { g.fillStyle = "rgba(13,17,36,.82)"; g.beginPath(); g.arc(x, y, size * 0.72, 0, Math.PI * 2); g.fill(); }
-  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, x, y);
-  g.fillStyle = color; g.fillText(text, x, y);
-  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; const sy = y + size * (disc ? 1.05 : 0.85); g.lineWidth = 6; g.strokeText(sub, x, sy); g.fillStyle = "#eef2fb"; g.fillText(sub, x, sy); }
+  g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, x, y, mw);
+  g.fillStyle = color; g.fillText(text, x, y, mw);
+  if (sub) { g.font = `700 28px "Zen Kaku Gothic New", sans-serif`; const sy = y + size * (disc ? 1.05 : 0.85); g.lineWidth = 6; g.strokeText(sub, x, sy, mw); g.fillStyle = "#eef2fb"; g.fillText(sub, x, sy, mw); }
 }
 const songLabel = () => SONG.endless ? BGM.title : songBuffer ? "差し替えた曲" : SONG.title;
 // 文字を出す場所：案内はゲートの上、判定はゲートの上の端、レベルアップは右上
-const msgPos = () => LAND ? { x: W / 2 + 110, y: 64 } : { x: W / 2, y: GATE.y - GATE.h / 2 - 110 };
+// 案内の文字はカメラの小窓とボスの欄をよけた場所に（w は文字の最大幅）
+const msgPos = () => LAND ? { x: 698, y: 64, w: 510 } : { x: (CAM.x + CAM.w + W) / 2, y: HUD_H + 110, w: W - CAM.x - CAM.w - 24 };
 const judgePos = () => LAND ? { x: GATE.x, y: GATE.y - GATE.h * 0.3 } : { x: GATE.x, y: GATE.y - GATE.h / 2 - 20 };
-const levelPos = () => LAND ? { x: W / 2 + 110, y: 64 } : { x: W / 2, y: GATE.y + GATE.h * 0.3 };   // 縦は判定の文字と重ならないようゲートの下のほう
-function panelText(text, size, _y, color, sub, disc) { const c = disc ? { x: GATE.x, y: GATE.y - GATE.h * 0.12 } : msgPos(); centerText(text, size, c.y, color, sub, c.x, disc); }
+const levelPos = () => LAND ? { x: 698, y: 64 } : { x: W / 2, y: GATE.y + GATE.h * 0.3 };   // 縦は判定の文字と重ならないようゲートの下のほう
+function panelText(text, size, _y, color, sub, disc) { const c = disc ? { x: GATE.x, y: GATE.y - GATE.h * 0.12, w: W - 40 } : msgPos(); centerText(text, size, c.y, color, sub, c.x, disc, c.w); }
 
 function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
@@ -1301,8 +1300,10 @@ function frame() {
     APPROACH = LOOK * Math.min(1, 120 / (cur ? cur.bpm : ENDLESS_RULE.bpm1));
   }
 
-  g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
-  // カメラ / デモ背景
+  // 背景は暗い無地のグラデーション（カードが見やすいように）
+  { const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#141936"); bg.addColorStop(1, "#262c5c"); g.fillStyle = bg; g.fillRect(0, 0, W, H); }
+  // カメラの小窓 / デモ
+  g.fillStyle = "#0b0f1d"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
   if (mode !== "demo" && video.readyState >= 2 && video.videoWidth) {
     const f = camFit();
     g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip();
@@ -1318,9 +1319,7 @@ function frame() {
       if (!G.finished && G.t0 != null && G.overT == null) updateJudging(joints, songTime());
     }
   } else if (mode === "demo") {
-    const grd = g.createLinearGradient(0, CAM.y, 0, H); grd.addColorStop(0, "#141a33"); grd.addColorStop(1, "#232c55");
-    g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
-    g.fillStyle = "rgba(255,255,255,.4)"; g.font = FONT(22); g.textAlign = "left"; g.textBaseline = "bottom"; g.fillText("DEMO（自動プレイ）", 20, H - 20);
+    g.fillStyle = "rgba(255,255,255,.45)"; g.font = FONT(18); g.textAlign = "left"; g.textBaseline = "bottom"; g.fillText("DEMO", CAM.x + 10, CAM.y + CAM.h - 8);
     joints = demoJoints(t);
     if (!G.finished && G.overT == null) updateJudging(joints, t);
   }
@@ -1335,20 +1334,25 @@ function frame() {
     if (pos.ok) { if (G.okSince == null) G.okSince = now; } else G.okSince = null;
     if (pos.ok) { ghostG.clearRect(0, 0, CAM.w, CAM.h); drawPictogram(ghostG, POSES.attention.angles, GUIDE_BOX, "#3ddc97", 0.2); }
     g.save(); g.globalAlpha = pos.ok ? 0.5 : 0.38; g.drawImage(ghost, CAM.x, CAM.y); g.restore();
+    // ゲートにも同じ人型を大きく出す（小窓の人型に重なると、ゲートでも重なる）
+    g.save(); g.globalAlpha = pos.ok ? 0.45 : 0.3; drawPictogram(g, POSES.attention.angles, { x: GATE.x - GATE.w / 2, y: GATE.y - GATE.h / 2, w: GATE.w, h: GATE.h }, pos.ok ? "#3ddc97" : "#ffffff", 0.2); g.restore();
     if (G.okSince != null && now - G.okSince >= POS_HOLD) beginSong(G);
   }
-  // 床（奥行きレーン）→ 自分の棒人間 → 判定ゲート → カード の順に重ねる
+  // 床（奥行きレーン）→ 自分の棒人間（ゲートに大きく）→ 判定ゲート → カード の順に重ねる
   if (G.phase !== "position") drawFloor(t);
   // 自分の棒人間：受付中だけ一致を色で見せる。判定した瞬間の色は少しのあいだ固定し、次のポーズへ移る途中は白
   if (joints) {
     const focus = G.notes.find(n => !n.grade), open = focus && G.phase === "play" && t >= focus.time - WIN_BEFORE;
     const per = G.snap && t - G.snap.t < 0.4 ? G.snap.per : open ? matchPose(joints, POSES[focus.pose]).per : undefined;
-    drawSkeleton(joints, per);
+    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); drawSkeleton(joints, per, 6); g.restore();
+    drawSkeleton(toGate(joints), per, 14);
   }
   if (G.phase !== "position") { drawGate(t); drawNotes(t); }
   if (SONG.endless || G.bonusT != null) drawFever(t);
+  // 小窓のふち
+  g.save(); g.lineWidth = 3; g.strokeStyle = "rgba(238,242,251,.5)"; g.strokeRect(CAM.x, CAM.y, CAM.w, CAM.h);
+  g.fillStyle = "rgba(238,242,251,.7)"; g.font = FONT(16); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("カメラ", CAM.x + 8, CAM.y + 6); g.restore();
   g.save(); g.scale(HS, HS); drawHud(t); g.restore();
-  if (G.phase !== "position") drawNext(t);
   drawFx(t);
   if (G.bonusT != null) pictBonus.title(g, W / 2, LAND ? 70 : GATE.y - GATE.h / 2 - 100, t - G.bonusT, LAND ? 70 : 90, LAND ? 640 : W - 60);
 
