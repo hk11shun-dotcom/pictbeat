@@ -86,7 +86,7 @@
     const card = h("form", "pc-card"); if (!first) card.dataset.closable = "1";
     card.append(h("h3", null, first ? "はじめまして！" : "アカウント"));
     card.append(h("p", null, first ? "消費カロリーを計算するために、ニックネームと体重を教えてね。" : "ニックネームと体重を変えられます。"));
-    const ln = h("label", null, "ニックネーム"), name = h("input"); name.maxLength = 12; name.value = p.name || ""; name.placeholder = "例：しゅん"; name.autocomplete = "nickname"; ln.appendChild(name);
+    const ln = h("label", null, "ニックネーム"), name = h("input"); name.maxLength = 12; name.value = p.name || ""; name.placeholder = "例：たろう"; name.autocomplete = "nickname"; ln.appendChild(name);
     const lw = h("label", null, "体重（kg）"), wt = h("input"); wt.type = "number"; wt.inputMode = "decimal"; wt.min = "15"; wt.max = "200"; wt.step = "0.1"; wt.value = p.weight || ""; wt.placeholder = "例：55"; lw.appendChild(wt);
     const err = h("p", "pc-err"); err.hidden = true;
     card.append(ln, lw, err, h("p", null, "記録はこのスマホ（このブラウザ）の中だけに保存され、どこにも送られません。"));

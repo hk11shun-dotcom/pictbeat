@@ -241,7 +241,7 @@ const IS_ENDLESS = /endless/.test(location.hash);
 const BEST_KEY = "pictgate.best.endless1";
 function loadBest() { try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; } }
 function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
-// 3曲目：shunがGeminiで作った曲を20秒に切り出し（元の曲の12.1秒目から。BPM120、0拍目=ファイルの0秒、8拍目でサビに入る）
+// 3曲目：Geminiで作った曲を20秒に切り出し（元の曲の12.1秒目から。BPM120、0拍目=ファイルの0秒、8拍目でサビに入る）
 SONGS.push({
   id: "hold", title: "Hold That Pose", sub: "約20秒 ・ BPM120", level: 1, audio: "songs/hold_that_pose.mp3",
   judge: SONGS[0].judge, bpm: 120, offset: 0, endBeat: 40, notes: null,
@@ -251,7 +251,7 @@ SONGS.push({
   id: "freeze", title: "Freeze the Frame", sub: "約40秒 ・ BPM120", level: 2, audio: "songs/freeze_the_frame.mp3",
   judge: SONGS[1].judge, bpm: 120, offset: 0, endBeat: 80, notes: null,
 });
-// 5〜7曲目：shunが追加したEDM系の3曲（元は約65秒。40秒に切り出し、最後2秒フェードアウト。0拍目=ファイルの0秒）
+// 5〜7曲目：追加したEDM系の3曲（元は約65秒。40秒に切り出し、最後2秒フェードアウト。0拍目=ファイルの0秒）
 //  Stance of Power は BPM150 と速いので、ポーズは2拍・4拍の交互（steps）
 SONGS.push(
   { id: "stance", title: "Stance of Power", sub: "約40秒 ・ BPM150", level: 2, audio: "songs/stance_of_power.mp3",
@@ -343,7 +343,7 @@ const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh
 const PREP_SEC = 3;          // 立ち位置が決まってから曲が始まるまで
 const POS_HOLD = 1.2;        // お手本の枠に収まった状態をこの秒数続けたらスタート
 let APPROACH = 2.0;          // ノーツが現れてから判定枠に届くまで（秒）。エンドレスでBPM132を超えたら速さに合わせて短くする（カードが重ならないように）
-// 「枠ちょうど」判定（shun依頼 2026-12-05）：カードが枠に重なる瞬間にポーズを決める。
+// 「枠ちょうど」判定（2026-12-05）：カードが枠に重なる瞬間にポーズを決める。
 //  受付は枠の 0.3秒前〜0.5秒後（カメラの認識が少し遅れるので、後ろを長めに）。
 //  ポーズが決まった瞬間（キープし始めた時刻）が、ちょうどに近いほどPERFECT（0.15秒前〜0.3秒後）。外れるとOK
 const WIN_BEFORE = 0.3, WIN_AFTER = 0.5, PERF_BEFORE = 0.2, PERF_AFTER = 0.3;
@@ -353,7 +353,7 @@ const BONUS_RATE = 1.2;     // ボス撃破後（BONUS TIME）の基礎点の倍
 const BOSS_HP = 100, DMG = { PERFECT: 10, OK: 8 }, PTS = { PERFECT: 1000, OK: 600 };
 
 // ---------- 画面のレイアウト（キャンバス座標 720×1280） ----------
-// ノーツのレーンを大きく、カメラは下（shun依頼）。
+// ノーツのレーンを大きく、カメラは下（依頼により）。
 // 横向きは 1280×720：ボスとレーンの欄（720×950）を PS 倍に縮めて左に置き、右に大きくカメラ
 const PW = 720;                                   // ボスとレーンの欄の幅（縮める前）
 const LANE = { y: 210, h: 740 }, JUDGE_X = 158, CARD = { w: 280, h: 680 }; // 上の 0〜204 はボスと得点の欄
