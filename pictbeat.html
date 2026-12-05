@@ -58,6 +58,10 @@ body.land .result-title { font-size: 2rem !important; } body.land .result-score 
 #resultPanel .controls { position: sticky; bottom: 0; background: rgba(13,17,36,.97); padding: 8px 0 12px; margin-top: auto; }
 #resultPanel .controls button { flex: 1 1 90px; padding: 10px 8px; }
 .nw { white-space: nowrap; }
+.clipbox { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.clipbox small { color: var(--muted); font-size: .75rem; }
+.clipbtn { flex: none; width: 100%; background: #26244a; border-color: #7f6cff; }
+.clipprev { width: min(46%, 200px); aspect-ratio: 9 / 16; border-radius: 12px; border: 2px solid var(--accent); background: #000; }
 .logo { font-family: var(--font-display); font-size: clamp(2rem, 11vw, 3.2rem); line-height: 1.05; }
 .logo.small { font-size: clamp(1.6rem, 8vw, 2.4rem); }
 .songs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
@@ -361,6 +365,7 @@ let HOLD = 0.25;            // ポーズをこの秒数キープして初めて�
 let ACCEPT = 0.8;            // いまは判定には使わず、カメラの上にお手本を出し始めるタイミングだけに使う
 const BONUS_RATE = 1.2;     // ボス撃破後（BONUS TIME）の基礎点の倍率
 const BOSS_HP = 100, PTS = { PERFECT: 1000, OK: 600 };
+const GOLD_DMG = 2.5, GOLD_PTS = 2;   // 金縁の特別ノーツ：ボスへのダメージ2.5倍・得点2倍
 const DEFEAT_AT = 0.75;      // 全部PERFECTなら、曲のノーツの75%くらいでボスを倒せる強さ（OKは8割のダメージ）
 
 // ---------- 画面のレイアウト ----------
@@ -690,7 +695,7 @@ function newGame(m, rolled) {
   mode = m;
   game = {
     t0: null, phase: m === "camera" ? "position" : "play", okSince: null, spb, bus, comp,
-    notes: (SONG.endless ? [] : chartFor(SONG, DIFF)).map((n, i) => ({ ...n, id: i, time: n.beat * spb, best: 0, grade: null, gradeT: 0 })),
+    notes: decorate((SONG.endless ? [] : chartFor(SONG, DIFF)).map((n, i) => ({ ...n, id: i, time: n.beat * spb, best: 0, grade: null, gradeT: 0 }))),
     beats: SONG.endless ? [] : Array.from({ length: SONG.endBeat + 8 }, (_, b) => ({ b, time: b * spb, spb })),
     endTime: SONG.endless ? Infinity : SONG.endBeat * spb,
     // エンドレス用
@@ -698,7 +703,9 @@ function newGame(m, rolled) {
     score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, OK: 0, BAD: 0 },
     hp: BOSS_HP, hpShown: BOSS_HP, hitT: -9, defeatT: null, fx: [], finished: false,
   };
-  { const dp = BOSS_HP / Math.max(1, game.notes.length * DEFEAT_AT); game.dmg = { PERFECT: dp, OK: dp * 0.8 }; }
+  // ボスの強さ：全部PERFECTならノーツの75%くらいで倒せる（金縁ノーツの大ダメージも数に入れる）
+  { const golds = game.notes.filter(n => n.gold).length, dp = BOSS_HP / Math.max(1, (game.notes.length + golds * (GOLD_DMG - 1)) * DEFEAT_AT); game.dmg = { PERFECT: dp, OK: dp * 0.8 }; }
+  game.shots = [];   // 決めポーズの写真（リザルトの共有クリップ用）
   curJudge = null; if (SONG.endless) useJudge(SONGS[0].judge);
   // カードが重ならないよう、BPM120より速い曲はノーツの流れも速くする
   APPROACH = LOOK * Math.min(1, 120 / (SONG.endless ? ENDLESS_RULE.bpm1 : SONG_BPM()));
@@ -778,6 +785,7 @@ function extendEndless(G, t) {
     if (b >= G.nextNoteBeat) {
       const easy = time < ENDLESS_RULE.phase2, pool = easy ? POOL1 : POOL2;
       let pose; do { pose = pool[Math.floor(Math.random() * pool.length)]; } while (pose === G.lastPose);
+      const hi = movedLimbs(G.lastPose, pose);
       G.lastPose = pose;
       // ☆2以降：2拍おきの連続のあと4拍あける。連続の数は ふだん2個、BPM150超は必ず3個、200超は4個と3個を交互
       let run = 0, runIdx = 0;
@@ -793,12 +801,21 @@ function extendEndless(G, t) {
         G.runLeft--;
         G.nextNoteBeat = b + (G.runLeft > 0 ? 2 : 4);
       }
-      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : 60 / spb > ENDLESS_RULE.hardOver ? JUDGE_HARD : SONGS[1].judge, run, runIdx });
+      G.notes.push({ id: G.noteCount++, beat: b, pose, time, best: 0, grade: null, gradeT: 0, judge: easy ? SONGS[0].judge : 60 / spb > ENDLESS_RULE.hardOver ? JUDGE_HARD : SONGS[1].judge, run, runIdx, hi, gold: G.noteCount % 10 === 0 });
     }
     G.nextBeatTime += spb;
   }
   // 終わったノーツ・過ぎた拍は片づける
   if (G.notes.length > 30) G.notes = G.notes.filter(n => !n.grade || t - n.gradeT < 1);
+}
+// ノーツに印をつける：金縁の特別ノーツ（8個ごと＋最後の1個）と、前のポーズから動かす腕・足（カードの上で色を変える）
+function movedLimbs(prevKey, key) {
+  const a = POSES[prevKey || "attention"].angles, b = POSES[key].angles;
+  return LIMBS.map(L => L.key).filter(k => angleDiff(a[k], b[k]) > 40);
+}
+function decorate(notes) {
+  notes.forEach((n, i) => { n.gold = i === notes.length - 1 || i % 8 === 7; n.hi = movedLimbs(i ? notes[i - 1].pose : "attention", n.pose); });
+  return notes;
 }
 // 基礎点（太鼓の達人方式）：10コンボごとに PERFECT の基礎点が +625（1000→1625→2250…）。OK は基礎点の6割
 // 3分ノーミス全PERFECT（167個）で約100万点になる傾斜
@@ -811,6 +828,10 @@ function judge(n, grade, t) {
   n.grade = grade; n.gradeT = t;
   const G = game; G.counts[grade]++;
   G.fx.push({ kind: "gate", t, grade });
+  if (grade !== "BAD") {
+    if (n.gold) { G.fx.push({ kind: "gold", t }); tone(G.bus, actx.currentTime + 0.01, "triangle", 1568, 0.2, 0.12); tone(G.bus, actx.currentTime + 0.09, "triangle", 2093, 0.2, 0.25); }
+    takeShot(n, grade);
+  }
   if (n.perSnap) G.snap = { per: n.perSnap, t };   // 判定した瞬間の骨格の色を少しのあいだ固定して見せる
   if (grade === "BAD") {
     G.combo = 0;
@@ -822,7 +843,7 @@ function judge(n, grade, t) {
     // コンボ数に応じて基礎点が上がる
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
     const base = comboBase(G.combo);
-    G.score += grade === "PERFECT" ? base : Math.round(base * PTS.OK / PTS.PERFECT);
+    G.score += (grade === "PERFECT" ? base : Math.round(base * PTS.OK / PTS.PERFECT)) * (n.gold ? GOLD_PTS : 1);
     if (G.combo % COMBO_STEP === 0) G.fx.push({ kind: "level", t, text: `${G.combo} COMBO！`, sub: `基礎点 ${comboBase(G.combo).toLocaleString("ja-JP")}点` });
     // スコア50万をこえたら、そこから最後まで虹色のフィーバー演出
     if (G.feverT == null && G.score >= FEVER_SCORE) {
@@ -831,10 +852,10 @@ function judge(n, grade, t) {
     }
   } else {
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
-    G.score += Math.round(PTS[grade] * (G.bonusT != null ? BONUS_RATE : 1) * (1 + Math.min(G.combo - 1, 10) * 0.05)); // ボス撃破後は基礎点1.2倍
-    G.fx.push({ kind: "beam", t, grade });
+    G.score += Math.round(PTS[grade] * (G.bonusT != null ? BONUS_RATE : 1) * (1 + Math.min(G.combo - 1, 10) * 0.05)) * (n.gold ? GOLD_PTS : 1); // ボス撃破後は基礎点1.2倍、金縁は2倍
+    G.fx.push({ kind: "beam", t, grade, gold: n.gold });
     if (G.hp > 0) {
-      const dmg = G.dmg[grade];
+      const dmg = G.dmg[grade] * (n.gold ? GOLD_DMG : 1);
       setTimeout(() => {
         if (!game || game !== G) return;
         const st = songTime();
@@ -912,9 +933,102 @@ function finish() {
   back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
   const pick = el("button", null, "曲をえらぶ"); pick.type = "button";
   pick.addEventListener("click", () => { p.hidden = true; $("titlePanel").hidden = false; $("controls").hidden = false; game = null; renderSongs(); });
+  const clip = clipButton(G, { win, title: win ? "撃破！" : "にげられた…", sub: `たのしくポーズ「${SONG.title}」`, line: `ランク ${rank} ・ PERFECT ${G.counts.PERFECT}` });
+  if (clip) p.append(clip);
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, pick, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = true; window.pictSfx?.[win ? "win" : "lose"](); } }, 1300); // 勝ち・負けの曲
+}
+
+// ---------- 決めポーズの共有クリップ ----------
+//  ポーズが決まった瞬間を写真に残し（カメラのときは自分の映像、デモはゲーム画面）、リザルトで縦動画（540×960）にする。
+//  動画はこの端末の中だけで作る。共有ボタンを押したときだけ、iPhoneの共有シート（LINE・写真に保存など）に渡す
+// 判定はフレームの途中で起きるので、写真はそのフレームを描き終えてから撮る
+function takeShot(n, grade) { const G = game; if (G && G.shots && G.shots.length + (G.pendingShots || []).length < 24) (G.pendingShots ||= []).push([n, grade]); }
+function flushShots() {
+  const G = game; if (!G || !G.pendingShots || !G.pendingShots.length) return;
+  for (const [n, grade] of G.pendingShots.splice(0)) snapShot(n, grade);
+}
+function snapShot(n, grade) {
+  const G = game;
+  const c = document.createElement("canvas"); c.width = 360; c.height = 640; const x = c.getContext("2d");
+  x.fillStyle = "#141936"; x.fillRect(0, 0, 360, 640);
+  if (mode !== "demo" && video.videoWidth) {
+    const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(360 / vw, 640 / vh), dw = vw * sc, dh = vh * sc;
+    x.save(); if (mirror) { x.translate(360, 0); x.scale(-1, 1); } x.drawImage(video, (360 - dw) / 2, (640 - dh) / 2, dw, dh); x.restore();
+  } else {
+    const sw = GATE.w + 80, sh = sw * 640 / 360;
+    x.drawImage(cv, GATE.x - sw / 2, GATE.y - sh / 2, sw, sh, 0, 0, 360, 640);
+  }
+  G.shots.push({ c, grade, name: POSES[n.pose].name, gold: !!n.gold, pose: n.pose });
+}
+function clipFrame(x, G, shots, t, per, info) {
+  const Wc = 540, Hc = 960, i = Math.min(shots.length - 1, Math.floor(t / per));
+  x.fillStyle = "#0d1124"; x.fillRect(0, 0, Wc, Hc);
+  if (t < shots.length * per) {
+    const sh = shots[i], k = (t - i * per) / per, z = 1.08 - 0.08 * Math.min(1, k * 2);
+    x.save(); x.translate(Wc / 2, Hc / 2); x.scale(z, z); x.drawImage(sh.c, -Wc / 2, -Hc / 2, Wc, Hc); x.restore();
+    if (k < 0.12) { x.fillStyle = `rgba(255,255,255,${0.6 * (1 - k / 0.12)})`; x.fillRect(0, 0, Wc, Hc); }   // シャッターの光
+    // 上に判定、下にポーズの名前とお手本
+    x.fillStyle = "rgba(13,17,36,.72)"; x.fillRect(0, 0, Wc, 120); x.fillRect(0, Hc - 170, Wc, 170);
+    x.textAlign = "center"; x.textBaseline = "middle"; x.font = FONT(64); x.fillStyle = sh.gold ? "#ffcc33" : COLORS[sh.grade]; x.fillText(sh.gold ? `★${sh.grade}` : sh.grade, Wc / 2, 62);
+    x.save(); x.translate(70, Hc - 85); roundRectOn(x, -42, -62, 84, 124, 10); x.fillStyle = "#ffd23f"; x.fill();
+    drawPictogram(x, POSES[sh.pose].angles, { x: -38, y: -58, w: 76, h: 116 }, "#1a1400", 0.2); x.restore();
+    x.textAlign = "left"; x.font = FONT(44); x.fillStyle = "#eef2fb"; x.fillText(sh.name, 130, Hc - 100);
+    x.font = `700 24px "Zen Kaku Gothic New", sans-serif`; x.fillStyle = "#9aa4c2"; x.fillText(`${i + 1} / ${shots.length}`, 130, Hc - 50);
+  } else {
+    // さいごに結果のカード
+    const k = Math.min(1, (t - shots.length * per) / 0.3);
+    x.globalAlpha = k; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = FONT(80); x.fillStyle = info.win ? "#ffd23f" : "#eef2fb"; x.fillText(info.title, Wc / 2, 330);
+    x.font = FONT(36); x.fillStyle = "#9aa4c2"; x.fillText(info.sub, Wc / 2, 420, Wc - 60);
+    x.font = FONT(96); x.fillStyle = "#eef2fb"; x.fillText(G.score.toLocaleString("ja-JP"), Wc / 2, 540);
+    x.font = FONT(40); x.fillStyle = "#7fe7ff"; x.fillText(info.line, Wc / 2, 640);
+    x.globalAlpha = 1;
+  }
+  x.textAlign = "right"; x.textBaseline = "alphabetic"; x.font = FONT(26); x.fillStyle = "rgba(255,210,63,.9)"; x.fillText("ピクトゲート！", Wc - 20, Hc - 16 - (t < shots.length * per ? 150 : 0));
+}
+function roundRectOn(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+async function makeClip(G, info) {
+  const shots = G.shots.slice(-12), per = 0.55, total = shots.length * per + 1.8;
+  const c = document.createElement("canvas"); c.width = 540; c.height = 960; const x = c.getContext("2d");
+  const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  const type = types.find(tp => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(tp));
+  clipFrame(x, G, shots, 0, per, info);
+  const rec = new MediaRecorder(c.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 2500000 } : undefined);
+  const chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => { rec.onstop = r; });
+  rec.start(250);
+  const t0 = performance.now();
+  await new Promise(res => { const step = () => { const t = (performance.now() - t0) / 1000; clipFrame(x, G, shots, t, per, info); if (t < total) requestAnimationFrame(step); else res(); }; step(); });
+  rec.stop(); await stopped;
+  const mime = (rec.mimeType || type || "video/webm").split(";")[0];
+  return new File(chunks, `pictgate-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime });
+}
+// リザルトに「決めポーズ動画」ボタンを足す
+function clipButton(G, info) {
+  if (!G.shots || !G.shots.length || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
+  const wrap = document.createElement("div"); wrap.className = "clipbox";
+  const b = document.createElement("button"); b.type = "button"; b.className = "clipbtn"; b.textContent = `🎬 決めポーズ動画をつくる（${Math.min(12, G.shots.length)}枚）`;
+  const note = document.createElement("small"); note.textContent = "動画はこのスマホの中だけで作ります";
+  wrap.append(b, note);
+  let file = null;
+  b.addEventListener("click", async () => {
+    if (file) {   // 2回目のタップで共有（iPhoneは、タップした直後でないと共有シートが開けないため）
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "ピクトゲート！" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+      return;
+    }
+    b.disabled = true; b.textContent = "動画をつくっています…";
+    try {
+      file = await makeClip(G, info);
+      const v = document.createElement("video"); v.src = URL.createObjectURL(file); v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.className = "clipprev";
+      wrap.insertBefore(v, b); v.play().catch(() => {});
+      b.disabled = false; b.textContent = navigator.canShare ? "📤 動画を共有・保存する" : "💾 動画を保存する";
+      note.textContent = navigator.canShare ? "LINEやカメラロールに保存できます" : "ファイルとして保存します";
+    } catch (e) { console.error(e); b.disabled = false; b.textContent = "動画をつくれませんでした（もう一度）"; file = null; }
+  });
+  return wrap;
 }
 
 function finishEndless(G) {
@@ -942,6 +1056,8 @@ function finishEndless(G) {
   again.addEventListener("click", () => newGame(mode));
   const back = el("button", null, "メニューへ"); back.type = "button";
   back.addEventListener("click", () => { (window.pictSfx ? pictSfx.go("index.html#menu") : location.href = "index.html#menu"); });
+  const clip = clipButton(G, { win: G.newBest, title: G.newBest ? "ベスト更新！" : "限界チャレンジ", sub: `がんばった時間 ${time} ・ 最高BPM ${G.maxBpm}`, line: `最大コンボ ${G.maxCombo}` });
+  if (clip) p.append(clip);
   const btns = el("div", "controls"); btns.style.width = "100%"; btns.append(again, back);
   p.append(btns);
   setTimeout(() => { if (game === G) { p.hidden = false; $("controls").hidden = true; renderSongs(); } }, 1300); // リザルトの中のボタンを使う
@@ -951,7 +1067,7 @@ function finishEndless(G) {
 const FONT = (px) => `${px}px "Dela Gothic One", "Hiragino Sans", sans-serif`;
 const COLORS = { PERFECT: "#7fe7ff", OK: "#3ddc97", BAD: "#ff5d6c" };
 
-function drawPictogram(c, angles, box, color, thick = 0.14) {
+function drawPictogram(c, angles, box, color, thick = 0.14, hi = null, hiColor = "#e0247a") {
   const dir = (deg, len, from) => ({ x: from.x + Math.cos(deg * Math.PI / 180) * len, y: from.y - Math.sin(deg * Math.PI / 180) * len });
   const sh = { x: 0, y: 0.08 }, neck = { x: 0, y: 0 }, hip = { x: 0, y: 1 }, lh = { x: -0.06, y: 1 }, rh = { x: 0.06, y: 1 };
   const LE = dir(angles.LUA, 0.5, sh), LW = dir(angles.LFA, 0.46, LE), RE = dir(angles.RUA, 0.5, sh), RW = dir(angles.RFA, 0.46, RE);
@@ -967,7 +1083,10 @@ function drawPictogram(c, angles, box, color, thick = 0.14) {
   c.strokeStyle = color; c.fillStyle = color; c.lineCap = "round"; c.lineJoin = "round";
   const poly = (...ps) => { c.beginPath(); ps.map(T).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); };
   c.lineWidth = lw * 1.5; poly(neck, hip); c.lineWidth = lw;
-  poly(sh, LE, LW); poly(sh, RE, RW); poly(lh, LK, LA); poly(rh, RK, RA);
+  // 動かす腕・足（hi）は色を変えて目立たせる
+  const seg = (a, b, key) => { c.strokeStyle = hi && hi.includes(key) ? hiColor : color; poly(a, b); };
+  seg(sh, LE, "LUA"); seg(LE, LW, "LFA"); seg(sh, RE, "RUA"); seg(RE, RW, "RFA");
+  seg(lh, LK, "LTH"); seg(LK, LA, "LSH"); seg(rh, RK, "RTH"); seg(RK, RA, "RSH"); c.strokeStyle = color;
   const h = T(head); c.beginPath(); c.arc(h.x, h.y, headR * s, 0, Math.PI * 2); c.fill();
   return { head: h, headR: headR * s, hip: T(hip), LA: T(LA), RA: T(RA) };
 }
@@ -1107,6 +1226,31 @@ function drawHud(t) {
   if (G.combo >= 2) { g.fillStyle = "#ffd23f"; g.font = FONT(40); g.fillText(`${G.combo}`, bx, 150); g.font = FONT(18); g.fillText("COMBO", bx, 180); }
 }
 
+// ---------- コンボで照明が育つ：10・20・30コンボで背景がだんだん明るく、色も変わる。ミスでゆっくり暗くなる ----------
+const LIGHTS = [null, [127, 231, 255], [199, 125, 255], [255, 210, 63]];
+function drawComboLight(t) {
+  const G = game, lv = G.combo >= 30 ? 3 : G.combo >= 20 ? 2 : G.combo >= 10 ? 1 : 0;
+  G.lightK = (G.lightK || 0) + (lv - (G.lightK || 0)) * (lv > (G.lightK || 0) ? 0.08 : 0.03);
+  if (lv > (G.lightLv || 0)) G.fx.push({ kind: "light", t, lv });
+  G.lightLv = lv;
+  const k = G.lightK; if (k < 0.02) return;
+  const c = LIGHTS[Math.max(1, Math.min(3, Math.round(k)))], lb = lastBeatAt(t), beat = lb ? Math.max(0, 1 - (t - lb.time) / lb.spb * 3) : 0;
+  g.save();
+  const rg = g.createRadialGradient(GATE.x, GATE.y, GATE.h * 0.2, GATE.x, GATE.y, Math.max(W, H) * 0.8);
+  rg.addColorStop(0, `rgba(${c},${0.1 * k + 0.05 * beat * k})`); rg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  // 2段目からは上からのスポットライト、3段目で本数が増える
+  if (k > 1.2) {
+    const n = k > 2.2 ? 4 : 2, sw = performance.now() / 1000;
+    g.globalCompositeOperation = "lighter";
+    for (let i = 0; i < n; i++) {
+      const x0 = W * (i + 0.5) / n, ang = Math.sin(sw * 0.8 + i * 1.7) * 0.35, len = H * 1.1, wd = W * 0.12;
+      const lg = g.createLinearGradient(x0, 0, x0, len); lg.addColorStop(0, `rgba(${c},${0.16 * Math.min(1, k - 1.2)})`); lg.addColorStop(1, "rgba(0,0,0,0)");
+      g.save(); g.translate(x0, 0); g.rotate(ang); g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.lineTo(wd, len); g.lineTo(-wd, len); g.closePath(); g.fillStyle = lg; g.fill(); g.restore();
+    }
+  }
+  g.restore();
+}
 // ---------- 奥行きレーン（右上の奥 → まん中の判定ゲート） ----------
 //  dt = ノーツがゲートに届くまでの秒数。q は 0（いちばん奥）〜1（ゲート）
 const laneQ = (dt) => Math.pow(Math.max(0, 1 - dt / APPROACH), 0.8 + PERSP * 0.1);
@@ -1147,18 +1291,30 @@ function drawGate(t) {
   g.stroke(); g.restore();
 }
 // カード1枚（遠いほど線を太くして、小さくても形がつぶれないように）
-function drawCard(n, cx, cy, h, a, s, edge) {
-  const w = h * 0.62;
+function drawCard(n, cx, cy, h, a, s, edge, glow = 0) {
+  const w = h * 0.62, box = { x: cx - w / 2 + w * 0.04, y: cy - h / 2 + h * 0.03, w: w * 0.92, h: h * 0.8 }, th = Math.min(0.32, 0.19 * (1 + (1 - s) * 1.1));
   g.save(); g.globalAlpha = a;
   roundRect(cx - w / 2, cy - h / 2, w, h, Math.max(6, h * 0.035)); g.fillStyle = "#ffd23f"; g.fill();
-  if (edge) { g.globalAlpha = Math.min(1, a + 0.5); g.lineWidth = 5; g.strokeStyle = "#fff3b0"; g.stroke(); }
+  if (n.gold) {
+    // 金縁の特別ノーツ：太い金の縁がきらっと光る
+    const sh = (performance.now() / 700) % 1, gr = g.createLinearGradient(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+    gr.addColorStop(0, "#b8860b"); gr.addColorStop(Math.max(0, sh - 0.1), "#ffcc33"); gr.addColorStop(sh, "#fffbe0"); gr.addColorStop(Math.min(1, sh + 0.1), "#ffcc33"); gr.addColorStop(1, "#b8860b");
+    g.globalAlpha = Math.min(1, a + 0.6); g.lineWidth = Math.max(4, h * 0.035); g.strokeStyle = gr; g.shadowColor = "#ffcc33"; g.shadowBlur = 18; g.stroke(); g.shadowBlur = 0;
+  } else if (edge) { g.globalAlpha = Math.min(1, a + 0.5); g.lineWidth = 5; g.strokeStyle = "#fff3b0"; g.stroke(); }
+  // 一致するほど人型の輪郭が水色に光る（受付中のカードだけ）
+  if (glow > 0) { g.save(); g.globalAlpha = glow; g.shadowColor = "#7fe7ff"; g.shadowBlur = 36 * glow; drawPictogram(g, POSES[n.pose].angles, box, "#bff6ff", th * 1.6); g.restore(); }
   g.globalAlpha = Math.max(a, Math.min(1, a + 0.4));
-  drawPictogram(g, POSES[n.pose].angles, { x: cx - w / 2 + w * 0.04, y: cy - h / 2 + h * 0.03, w: w * 0.92, h: h * 0.8 }, "#1a1400", Math.min(0.32, 0.19 * (1 + (1 - s) * 1.1)));
+  drawPictogram(g, POSES[n.pose].angles, box, "#1a1400", th, s > 0.3 ? n.hi : null);
   // ポーズの名前は手前に来てから出す
   if (h > 300) {
     g.globalAlpha = Math.min(1, (h - 300) / 120) * Math.max(a, 0.85); g.fillStyle = "#1a1400";
     g.font = FONT(Math.round(Math.min(40, h * 0.055))); g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(POSES[n.pose].name, cx, cy + h * 0.43);
+  }
+  if (n.gold && h > 40) {   // 金縁のしるし
+    g.globalAlpha = 1; const r = Math.max(9, h * 0.045), bx = cx + w / 2 - r * 1.4, by = cy - h / 2 + r * 1.4;
+    g.beginPath(); g.arc(bx, by, r, 0, Math.PI * 2); g.fillStyle = "#b8860b"; g.fill();
+    g.fillStyle = "#fffbe0"; g.font = FONT(Math.round(r * 1.3)); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("★", bx, by + 1);
   }
   // 3連続・4連続のカードには「3連 1/3」の札をつける
   if (n.run >= 3 && !n.grade) {
@@ -1173,7 +1329,7 @@ function drawNotes(t) {
   const G = game, L = APPROACH, vis = [];
   for (const n of G.notes) {
     const dt = n.time - t;
-    if (n.grade) { if (t - n.gradeT < 0.3) vis.push([n, Math.max(0, n.gradeT > n.time ? 0 : n.time - n.gradeT)]); continue; }
+    if (n.grade) { if (t - n.gradeT < 0.3) vis.push([n, 0]); continue; }   // 判定ずみはゲートの位置で消える
     if (dt < L) vis.push([n, Math.max(0, dt)]);
   }
   vis.sort((a, b) => b[1] - a[1]);
@@ -1188,7 +1344,8 @@ function drawNotes(t) {
       drawCard(n, laneX(dt), cy, h, a * (1 - k), s, false);
       g.restore(); continue;
     }
-    drawCard(n, laneX(dt), cy, h, a, s, s > 0.55);
+    const glow = n === G.notes.find(m => !m.grade) && t >= n.time - WIN_BEFORE ? Math.max(0, Math.min(1, ((G.liveScore || 0) - 40) / 55)) : 0;
+    drawCard(n, laneX(dt), cy, h, a, s, s > 0.55, glow);
   }
 }
 function drawFx(t) {
@@ -1200,8 +1357,8 @@ function drawFx(t) {
     if (f.kind === "beam" && k < 0.25) {
       const p = k / 0.25, sx = GATE.x, sy = GATE.y - GATE.h / 2, ex = ENEMY.x * HS, ey = ENEMY.y * HS;
       const x = sx + (ex - sx) * p, y = sy + (ey - sy) * p;
-      g.fillStyle = COLORS[f.grade];
-      for (let i = 0; i < 5; i++) { g.globalAlpha = 1 - i * 0.18; g.beginPath(); g.arc(x - (ex - sx) * i * 0.04, y - (ey - sy) * i * 0.04, 16 - i * 2, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = f.gold ? "#ffcc33" : COLORS[f.grade]; const br = f.gold ? 30 : 16;
+      for (let i = 0; i < 5; i++) { g.globalAlpha = 1 - i * 0.18; g.beginPath(); g.arc(x - (ex - sx) * i * 0.04, y - (ey - sy) * i * 0.04, br - i * 2, 0, Math.PI * 2); g.fill(); }
       g.globalAlpha = 1;
     }
     if (f.kind === "impact" && k >= 0 && k < 0.35) {
@@ -1219,6 +1376,19 @@ function drawFx(t) {
       const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1, M = msgPos();
       g.save(); g.translate(M.x, M.y); g.scale(s, s); g.translate(-M.x, -M.y);
       centerText("ラストスパート！", 72, M.y, "#ff3b3b", null, M.x, false, M.w); g.restore();
+    }
+    if (f.kind === "gold" && k < 0.9) {
+      // 金縁ノーツ成功：金の光の輪と「大ダメージ！」
+      const p = Math.min(1, k / 0.5);
+      g.save(); g.globalAlpha = 1 - k / 0.9; g.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + k; g.strokeStyle = "#ffcc33"; g.lineWidth = 8; g.beginPath(); g.moveTo(GATE.x + Math.cos(a) * GATE.w * 0.3 * p, GATE.y + Math.sin(a) * GATE.h * 0.25 * p); g.lineTo(GATE.x + Math.cos(a) * GATE.w * 0.9 * p, GATE.y + Math.sin(a) * GATE.h * 0.6 * p); g.stroke(); }
+      g.restore();
+      if (!SONG.endless) { const M = msgPos(); g.save(); g.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.3; centerText("大ダメージ！", 64, M.y, "#ffcc33", null, M.x, false, M.w); g.restore(); }
+      else { const M = msgPos(); g.save(); g.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.3; centerText("ゴールド ×2！", 60, M.y, "#ffcc33", null, M.x, false, M.w); g.restore(); }
+    }
+    if (f.kind === "light" && k < 0.8 && f.lv > 0) {
+      const M = levelPos(); g.save(); g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.3;
+      centerText(["", "LIGHT UP!", "LIGHT UP!!", "MAX LIGHT!!!"][f.lv], 54, M.y, `rgb(${LIGHTS[f.lv]})`, null, M.x, false, 520); g.restore();
     }
     if (f.kind === "gate" && k < 0.35) {
       // 判定ゲートが判定の色に光って広がる（文字より先に色で伝える）
@@ -1339,11 +1509,12 @@ function frame() {
     if (G.okSince != null && now - G.okSince >= POS_HOLD) beginSong(G);
   }
   // 床（奥行きレーン）→ 自分の棒人間（ゲートに大きく）→ 判定ゲート → カード の順に重ねる
-  if (G.phase !== "position") drawFloor(t);
+  if (G.phase !== "position") { drawComboLight(t); drawFloor(t); }
   // 自分の棒人間：受付中だけ一致を色で見せる。判定した瞬間の色は少しのあいだ固定し、次のポーズへ移る途中は白
   if (joints) {
     const focus = G.notes.find(n => !n.grade), open = focus && G.phase === "play" && t >= focus.time - WIN_BEFORE;
-    const per = G.snap && t - G.snap.t < 0.4 ? G.snap.per : open ? matchPose(joints, POSES[focus.pose]).per : undefined;
+    const live = open ? matchPose(joints, POSES[focus.pose]) : null; G.liveScore = live ? live.score : 0;
+    const per = G.snap && t - G.snap.t < 0.4 ? G.snap.per : live ? live.per : undefined;
     g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); drawSkeleton(joints, per, 6); g.restore();
     drawSkeleton(toGate(joints), per, 14);
   }
@@ -1373,6 +1544,7 @@ function frame() {
     g.fillStyle = "#ffd23f"; g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
   }
 
+  flushShots();
   if (!G.finished && (t > G.endTime || (G.overT != null && t > G.overT + 1.6))) finish();
 }
 // 向きが変わったら配置を切り替える（判定は角度なので、プレイ中もそのまま続けられる）
