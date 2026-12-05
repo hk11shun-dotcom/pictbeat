@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ピクトゲート"><meta name="theme-color" content="#0d1124"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body>
 <title>ピクトゲート</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
 <script src="sfx.js"></script>
+<script src="cal.js"></script>
 <style>
 /* Layout: phone game shell. Title = logo + Start only. Menu = description panel on top, 3x2 grid of game slots below (tap a slot to switch the panel, tap again or press スタート to play). Single dark look on purpose (game screen). */
 :root {
@@ -49,8 +50,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ② メニュー画面 */
 .menu { gap: 14px; }
-.menubar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.menubar h2 { font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; margin: 0; }
+.menubar { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+.mbtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.menubar h2 { white-space: nowrap; font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; margin: 0; }
 .back { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: .85rem; }
 .info { background: var(--panel); border: 2px solid var(--accent); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .info.empty { border-color: var(--line); }
@@ -96,7 +98,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <section class="screen menu" id="menu" hidden>
   <div class="menubar">
     <h2>ゲームをえらぶ</h2>
-    <button class="back" id="btnBack" type="button">← タイトル</button>
+    <div class="mbtns">
+      <button class="back" id="btnCal" type="button">📅 カレンダー</button>
+      <button class="back" id="btnAcct" type="button" aria-label="アカウント">👤</button>
+      <button class="back" id="btnBack" type="button">← タイトル</button>
+    </div>
   </div>
   <div class="info" id="info">
     <canvas id="infoArt" width="640" height="360" aria-label="ゲームの説明の絵"></canvas>
@@ -321,7 +327,12 @@ function show() {
   requestAnimationFrame(onMenu ? animInfo : drawLogo);
   window.scrollTo(0, 0);
 }
-$("btnStart").addEventListener("click", () => { location.hash = "menu"; });
+// はじめてのときは、メニューへ行く前にアカウント（ニックネームと体重）を作る
+$("btnStart").addEventListener("click", () => { pictCal.ensureProfile(() => { showName(); location.hash = "menu"; }); });
+$("btnCal").addEventListener("click", () => pictCal.openCalendar());
+$("btnAcct").addEventListener("click", () => pictCal.editProfile(showName));
+function showName() { const p = pictCal.profile(); $("btnAcct").textContent = p ? `👤 ${p.name}` : pictCal.isGuest() ? "👤 ゲスト" : "👤"; }
+showName();
 $("btnBack").addEventListener("click", () => { location.hash = ""; });
 window.addEventListener("hashchange", show);
 // ゲームから戻ったときにベストスコアを読み直す
