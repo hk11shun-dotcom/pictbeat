@@ -46,13 +46,13 @@ body.land .result-title { font-size: 2rem; } body.land .result-score { font-size
 .songs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .song { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; text-align: left;
   background: var(--panel); color: var(--fg); border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; cursor: pointer; font: inherit; text-decoration: none; }
-.song[aria-current="true"] { border-color: var(--accent); background: #26240f; }
+.song[aria-current="true"] { border-color: var(--accent); background: var(--sel); }
 .song b { font-family: var(--font-display); font-weight: 400; font-size: 1.05rem; }
 .song small { grid-column: 1; color: var(--muted); font-size: .8rem; }
 .song .stars { grid-row: 1 / span 2; grid-column: 2; color: var(--accent); }
 .bgmpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: .8rem; color: var(--muted); }
 .chip { flex: 0 0 auto; padding: 5px 10px; font-size: .78rem; border-radius: 999px; }
-.chip[aria-pressed="true"] { background: var(--accent); color: #1a1400; border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--ink); border-color: var(--accent); }
 .howto { font-size: .9rem; max-width: 32ch; }
 .result-title { font-family: var(--font-display); font-size: clamp(1.7rem, 9vw, 2.6rem); line-height: 1.1; color: var(--muted); }
 .result-title.win { color: var(--accent); }
@@ -62,7 +62,7 @@ body.land .result-title { font-size: 2rem; } body.land .result-score { font-size
 .reason { color: var(--bad); font-weight: 700; }
 .controls { display: flex; gap: 10px; flex-wrap: wrap; }
 button { font: inherit; font-weight: 700; border-radius: 12px; padding: 12px 16px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--fg); flex: 1 1 150px; text-align: center; }
-button.primary { background: var(--accent); color: #1a1400; border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
 button:focus-visible, input:focus-visible, .song:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .status { font-size: .85rem; color: var(--muted); min-height: 1.4em; }
 .status.err { color: var(--bad); }
@@ -126,6 +126,7 @@ details ul { padding-left: 1.2em; margin: 6px 0; }
 </div>
 
 <script type="module">
+const TH = window.pictTheme.colors;   // ゲームカラー（マイページで選んだ色。cal.js）
 // ---------- 数値 ----------
 // 縦向き 720×1280、横向き 1280×720（どちらもカメラは画面いっぱい）。HS は上の得点欄の縮め方
 let LAND = false, W = 720, H = 1280, HS = 1;
@@ -390,7 +391,7 @@ function centerText(text, size, y, color, sub) {
   g.font = FONT(size); g.textAlign = "center"; g.textBaseline = "middle";
   g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(text, W / 2, y);
   g.fillStyle = color; g.fillText(text, W / 2, y);
-  if (sub) { g.font = `700 30px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, W / 2, y + size * 0.85); g.fillStyle = "#eef2fb"; g.fillText(sub, W / 2, y + size * 0.85); }
+  if (sub) { g.font = `700 30px "Zen Kaku Gothic New", sans-serif`; g.lineWidth = 6; g.strokeText(sub, W / 2, y + size * 0.85); g.fillStyle = TH.fg; g.fillText(sub, W / 2, y + size * 0.85); }
 }
 // 正面から見たプランクのお手本（頭・肩・前腕）
 function drawGuide(color, alpha) {
@@ -406,32 +407,32 @@ function drawGuide(color, alpha) {
   g.restore();
 }
 function drawBody(J, state) {
-  const col = state === "ok" ? "#3ddc97" : state === "hipUp" || state === "belly" ? "#ff5d6c" : "#ffd23f";
+  const col = state === "ok" ? TH.ok : state === "hipUp" || state === "belly" ? TH.miss : TH.note;
   g.lineCap = "round"; g.lineJoin = "round";
   const line = (a, b, w = 16) => { if (!seen(a, 0.3) || !seen(b, 0.3)) return; g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
   // U字の内側をうっすら塗る（体が入ると赤）
   if (seen(J.ls) && seen(J.rs)) {
     const U = uShape(J);
     g.beginPath(); U.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
-    g.fillStyle = state === "belly" ? "rgba(255,93,108,.35)" : "rgba(61,220,151,.12)"; g.fill();
+    g.fillStyle = state === "belly" ? TH.a("miss", .35) : TH.a("ok", .12); g.fill();
   }
   line(J.ls, J.rs); line(J.ls, J.le); line(J.le, J.lw); line(J.rs, J.re); line(J.re, J.rw);
   if (seen(J.nose, 0.3)) { g.fillStyle = col; g.beginPath(); g.arc(J.nose.x, J.nose.y, 26, 0, Math.PI * 2); g.fill(); }
   // 腰（見えてしまった・上がった）
   for (const h of [J.lh, J.rh]) if (h && h.v >= 0.2 && (state === "hipUp" || state === "belly")) {
-    g.fillStyle = "#ff5d6c"; g.beginPath(); g.arc(h.x, h.y, 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = TH.miss; g.beginPath(); g.arc(h.x, h.y, 22, 0, Math.PI * 2); g.fill();
   }
 }
 function drawHud(G, t) {
   g.fillStyle = "rgba(13,17,36,.88)"; g.fillRect(0, 0, W, HUD_B());
   g.save(); g.scale(HS, HS); const R = W / HS - 26;   // 右端（縮めた座標で）
   const el = G.phase === "play" ? t - G.startT : G.phase === "over" ? G.time : 0;
-  g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.fillText("キープ", 30, 50);
-  g.fillStyle = "#eef2fb"; g.font = FONT(64); g.fillText(`${el.toFixed(1)}秒`, 26, 124);
-  g.textAlign = "right"; g.fillStyle = "#9aa4c2"; g.font = FONT(22); g.fillText("SCORE", R, 50);
-  g.fillStyle = "#ffd23f"; g.font = FONT(64); g.fillText(fmt(G.score), R, 124);
-  g.fillStyle = "#7fe7ff"; g.font = FONT(26); g.fillText(`1秒 +${G.rate}点`, R, 172);
-  g.textAlign = "left"; g.fillStyle = "#9aa4c2"; g.font = FONT(22);
+  g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = TH.muted; g.font = FONT(22); g.fillText("キープ", 30, 50);
+  g.fillStyle = TH.fg; g.font = FONT(64); g.fillText(`${el.toFixed(1)}秒`, 26, 124);
+  g.textAlign = "right"; g.fillStyle = TH.muted; g.font = FONT(22); g.fillText("SCORE", R, 50);
+  g.fillStyle = TH.note; g.font = FONT(64); g.fillText(fmt(G.score), R, 124);
+  g.fillStyle = TH.perfect; g.font = FONT(26); g.fillText(`1秒 +${G.rate}点`, R, 172);
+  g.textAlign = "left"; g.fillStyle = TH.muted; g.font = FONT(22);
   const toNext = RATE_STEP - (el % RATE_STEP);
   if (G.phase === "play") g.fillText(`あと${toNext.toFixed(0)}秒で +${RATE_UP}点アップ`, 30, 172);
   g.restore();
@@ -443,10 +444,10 @@ function drawFx(G, t) {
     if (f.kind === "plus" && k < 0.9) {
       g.save(); g.globalAlpha = 1 - k / 0.9; g.font = FONT(40); g.textAlign = "right"; g.textBaseline = "middle";
       g.lineWidth = 8; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(`+${f.value}`, W - 26, HUD_B() + 40 - k * 50);
-      g.fillStyle = "#ffd23f"; g.fillText(`+${f.value}`, W - 26, HUD_B() + 40 - k * 50); g.restore();
+      g.fillStyle = TH.note; g.fillText(`+${f.value}`, W - 26, HUD_B() + 40 - k * 50); g.restore();
     }
     if (f.kind === "big" && k < 1.4) {
-      g.save(); g.globalAlpha = k < 1.0 ? 1 : 1 - (k - 1.0) / 0.4; centerText(f.text, 76, LAND ? 250 : 330, "#ffd23f", f.sub); g.restore();
+      g.save(); g.globalAlpha = k < 1.0 ? 1 : 1 - (k - 1.0) / 0.4; centerText(f.text, 76, LAND ? 250 : 330, TH.note, f.sub); g.restore();
     }
   }
 }
@@ -454,7 +455,7 @@ function frame() {
   if (!game) { rafOn = false; drawAttract(); return; }
   requestAnimationFrame(frame);
   const G = game, t = now();
-  g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
+  g.fillStyle = TH.bg; g.fillRect(0, 0, W, H);
   let lm = null;
   if (mode === "camera" && video.readyState >= 2 && video.videoWidth) {
     const f = camFit();
@@ -476,7 +477,7 @@ function frame() {
   const chk = plankCheck(J);
   if (G.phase !== "over") update(G, chk);
 
-  if (G.phase === "wait") drawGuide(chk.state === "ok" ? "#3ddc97" : "#ffffff", chk.state === "ok" ? 0.4 : 0.28);
+  if (G.phase === "wait") drawGuide(chk.state === "ok" ? TH.ok : "#ffffff", chk.state === "ok" ? 0.4 : 0.28);
   if (J) drawBody(J, (G.phase === "over" ? G.badState : chk).state);
   drawHud(G, t);
   drawFx(G, t);
@@ -484,21 +485,21 @@ function frame() {
 
   if (G.phase === "wait") {
     const hold = G.okSince == null ? 0 : Math.min(1, (t - G.okSince) / START_HOLD);
-    centerText("プランクの姿勢になろう", 46, LAND ? 205 : 300, "#eef2fb", chk.msg);
-    if (hold > 0) { g.fillStyle = "#3ddc97"; g.fillRect(0, HUD_B(), W * hold, 12); }
+    centerText("プランクの姿勢になろう", 46, LAND ? 205 : 300, TH.fg, chk.msg);
+    if (hold > 0) { g.fillStyle = TH.ok; g.fillRect(0, HUD_B(), W * hold, 12); }
   } else if (G.phase === "play") {
     // くずれゲージ（赤）：いっぱいになるとアウト
     const bad = G.badSince == null ? 0 : Math.min(1, (t - G.badSince) / TOL.outSec);
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 22, W, 22);
-    g.fillStyle = bad > 0 ? "#ff5d6c" : "#3ddc97"; g.fillRect(0, H - 22, bad > 0 ? W * bad : W, 22);
-    if (bad > 0) centerText(G.badState.msg, 56, H - 120, "#ff5d6c");
+    g.fillStyle = bad > 0 ? TH.miss : TH.ok; g.fillRect(0, H - 22, bad > 0 ? W * bad : W, 22);
+    if (bad > 0) centerText(G.badState.msg, 56, H - 120, TH.miss);
   } else if (G.phase === "over") {
     g.fillStyle = "rgba(13,17,36,.5)"; g.fillRect(0, HUD_B(), W, H - HUD_B());
-    centerText("アウト！", 110, LAND ? 400 : 620, "#ff5d6c", G.badState ? G.badState.msg : "");
+    centerText("アウト！", 110, LAND ? 400 : 620, TH.miss, G.badState ? G.badState.msg : "");
   }
   if ($("debug").checked && chk.d) {
     const d = chk.d, f2 = (v) => v == null ? "-" : v.toFixed(2);
-    g.font = `700 19px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#7fe7ff";
+    g.font = `700 19px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = TH.perfect;
     g.fillText(`ひじ下${f2(d.elbowDown)} 腰上${f2(d.hipUp)}(>${TOL.up}) 腰下${f2(d.hipBelow)}(>${TOL.belly}) U字${d.inU ? "IN" : "-"} 腰見え${f2(d.hipVis)}(>=${TOL.vis})`, 16, H - 60);
   }
 }
@@ -511,8 +512,8 @@ function onOrientation() {
 if (landQuery.addEventListener) landQuery.addEventListener("change", onOrientation); else landQuery.addListener(onOrientation);
 window.addEventListener("resize", onOrientation);
 function drawAttract() {
-  g.fillStyle = "#0b0f1d"; g.fillRect(0, 0, W, H);
-  drawGuide("#ffd23f", 0.5);
+  g.fillStyle = TH.bg; g.fillRect(0, 0, W, H);
+  drawGuide(TH.note, 0.5);
 }
 
 // ---------- 入力 ----------

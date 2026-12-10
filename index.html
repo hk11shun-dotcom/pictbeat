@@ -8,7 +8,7 @@
 <script src="sfx.js"></script>
 <script src="cal.js"></script>
 <style>
-/* Layout: phone game shell. Title = logo + Start only. Menu = description panel on top, 3x2 grid of game slots below (tap a slot to switch the panel, tap again or press スタート to play). Single dark look on purpose (game screen). */
+/* Layout: phone game shell. マイページ = アカウント・今日の記録・カレンダー・ゲームカラーをまとめた画面（#mypage）。 Title = logo + Start only. Menu = description panel on top, 3x2 grid of game slots below (tap a slot to switch the panel, tap again or press スタート to play). Single dark look on purpose (game screen). */
 :root {
   --bg: #0d1124;
   --panel: #161c36;
@@ -44,9 +44,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .start {
   font-family: var(--font-display); font-size: 1.7rem; letter-spacing: .12em;
   background: var(--accent); color: var(--ink); border: 0; border-radius: 999px;
-  padding: 14px 64px; margin-bottom: 8vh; box-shadow: 0 6px 0 #b8921a;
+  padding: 14px 64px; margin-bottom: 8vh; box-shadow: 0 6px 0 var(--accent-shadow);
 }
-.start:active { transform: translateY(4px); box-shadow: 0 2px 0 #b8921a; }
+.start:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--accent-shadow); }
 
 /* ② メニュー画面 */
 .menu { gap: 14px; }
@@ -56,21 +56,21 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .back { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: .85rem; }
 .info { background: var(--panel); border: 2px solid var(--accent); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .info.empty { border-color: var(--line); }
-.info canvas { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 12px; background: #0b0f1d; }
+.info canvas { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 12px; background: var(--bg); }
 .info h3 { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; margin: 0; text-wrap: balance; }
-.goal { font-family: var(--font-display); font-weight: 400; margin: 0; font-size: clamp(1.9rem, 9vw, 2.6rem); line-height: 1.1; color: #ff4fa3; text-shadow: 0 3px 0 #5a0f36; letter-spacing: .04em; text-align: center; }
+.goal { font-family: var(--font-display); font-weight: 400; margin: 0; font-size: clamp(1.9rem, 9vw, 2.6rem); line-height: 1.1; color: var(--boss); text-shadow: 0 3px 0 color-mix(in srgb, var(--boss) 35%, #000); letter-spacing: .04em; text-align: center; }
 .flow { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
-.flow li { background: #0b0f1d; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.flow li { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; font-weight: 700; font-size: .85rem; white-space: nowrap; }
 .flow li.arr { background: none; border: 0; padding: 0; color: var(--accent); }
-.flow li:last-child { border-color: #ff4fa3; color: #ff4fa3; }
+.flow li:last-child { border-color: var(--boss); color: var(--boss); }
 .catch { font-family: var(--font-display); color: var(--accent); font-size: 1.05rem; margin: 0; }
 .info p.desc { margin: 0; color: var(--muted); font-size: .9rem; }
 .info p.best { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .info p.best b { font-family: var(--font-display); font-weight: 400; color: var(--accent); font-size: 1.15rem; margin-left: 6px; }
 .slot.ready.genkai { background: var(--pink); border-color: var(--pink); }
-.slot.ready.burpee { background: #3ddc97; border-color: #3ddc97; }
-.play { align-self: stretch; font-family: var(--font-display); font-size: 1.2rem; letter-spacing: .1em; background: var(--accent); color: var(--ink); border: 0; border-radius: 12px; padding: 10px; box-shadow: 0 4px 0 #b8921a; }
-.play:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8921a; }
+.slot.ready.burpee { background: var(--ok); border-color: var(--ok); }
+.play { align-self: stretch; font-family: var(--font-display); font-size: 1.2rem; letter-spacing: .1em; background: var(--accent); color: var(--ink); border: 0; border-radius: 12px; padding: 10px; box-shadow: 0 4px 0 var(--accent-shadow); }
+.play:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-shadow); }
 .slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .slot {
   width: 100%; aspect-ratio: 1; border-radius: 18px; border: 2px dashed var(--line); background: transparent; color: var(--muted);
@@ -93,6 +93,38 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .title .logo-art { width: min(60%, 360px); }
   .start { margin-bottom: 4vh; }
 }
+
+/* ③ マイページ */
+.my { gap: 14px; }
+.my .col { display: flex; flex-direction: column; gap: 14px; }
+.my-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.my-card h3 { font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; margin: 0; }
+.my-card > p { margin: 0; color: var(--muted); font-size: .85rem; }
+.me { display: flex; align-items: center; gap: 12px; }
+.me canvas { width: 56px; height: 64px; flex: none; background: var(--accent); border-radius: 12px; }
+.me-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.me-name { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.2; overflow-wrap: anywhere; }
+.me-sub { color: var(--muted); font-size: .85rem; }
+.me button, .my-card .sub-btn { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: .85rem; min-height: 40px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--bg); border-radius: 12px; padding: 8px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.tile small { color: var(--muted); font-size: .72rem; font-weight: 700; }
+.tile b { font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.tile b span { font-size: .75rem; color: var(--fg); margin-left: 2px; font-family: var(--font-body); font-weight: 700; }
+.colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
+.colors legend { padding: 0; }
+.cl { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); cursor: pointer; }
+.cl input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.cl:has(input:checked) { border-color: var(--fg); box-shadow: 0 0 0 3px var(--accent); }
+.cl:has(input:focus-visible) { outline: 3px solid var(--fg); outline-offset: 3px; }
+.cl canvas { width: 100%; aspect-ratio: 4 / 3; display: block; border-radius: 10px; }
+.cl b { font-weight: 700; font-size: .88rem; line-height: 1.3; }
+.cl small { color: var(--muted); font-size: .72rem; line-height: 1.35; }
+.cl .now { align-self: flex-start; background: var(--fg); color: var(--bg); border-radius: 999px; font-size: .7rem; font-weight: 700; padding: 1px 10px; }
+@media (orientation: landscape) and (min-width: 600px) {
+  .screen.my { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .screen.my .menubar { grid-column: 1 / -1; }
+}
 </style>
 
 </head><body>
@@ -108,8 +140,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   <div class="menubar">
     <h2>ゲームをえらぶ</h2>
     <div class="mbtns">
-      <button class="back" id="btnCal" type="button">📅 カレンダー</button>
-      <button class="back" id="btnAcct" type="button" aria-label="アカウント">👤</button>
+      <button class="back" id="btnMy" type="button">👤 マイページ</button>
       <button class="back" id="btnBack" type="button">← タイトル</button>
     </div>
   </div>
@@ -126,7 +157,40 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   <ul class="slots" id="slots"></ul>
 </section>
 
+<section class="screen my" id="mypage" hidden>
+  <div class="menubar">
+    <h2>マイページ</h2>
+    <div class="mbtns"><button class="back" id="btnMyBack" type="button">← ゲームをえらぶ</button></div>
+  </div>
+  <div class="col">
+    <div class="my-card">
+      <div class="me">
+        <canvas id="meArt" width="112" height="128" aria-hidden="true"></canvas>
+        <div class="me-txt"><span class="me-name" id="meName"></span><span class="me-sub" id="meSub"></span></div>
+        <button id="btnAcct" type="button">編集</button>
+      </div>
+      <div class="tiles">
+        <div class="tile"><small>今日</small><b id="stToday"></b></div>
+        <div class="tile"><small>れんぞく</small><b id="stStreak"></b></div>
+        <div class="tile"><small>これまで</small><b id="stTotal"></b></div>
+      </div>
+    </div>
+    <div class="my-card" id="calBox">
+      <h3>日々のカレンダー</h3>
+    </div>
+  </div>
+  <div class="col">
+    <div class="my-card">
+      <fieldset class="colors" id="colors">
+        <legend><h3>ゲームカラー</h3></legend>
+      </fieldset>
+      <p>ノーツ・成功の光・ボスの色が、すべてのゲームで変わります。</p>
+    </div>
+  </div>
+</section>
+
 <script>
+const TH = window.pictTheme.colors;   // ゲームカラー（マイページで選んだ色。cal.js）
 // =====================================================================
 // メニューの6枠（ここを書き換えるとゲームが増える）
 //   null の枠は空き。ゲームを入れると、下の枠に絵と名前が出て、押すと上の説明が切り替わる
@@ -192,7 +256,7 @@ function drawLogo(now) {
   lg.clearRect(0, 0, 600, 200);
   for (let i = 0; i < 3; i++) {
     const pose = LOOP[(Math.floor(t) + i * 2) % LOOP.length];
-    drawPicto(lg, POSES[pose], { x: 40 + i * 180, y: 6, w: 160, h: 188 }, i === 1 ? "#ffd23f" : "#eef2fb", 0.17);
+    drawPicto(lg, POSES[pose], { x: 40 + i * 180, y: 6, w: 160, h: 188 }, i === 1 ? TH.note : TH.fg, 0.17);
   }
   if (!reduce && !$("title").hidden) requestAnimationFrame(drawLogo);
 }
@@ -201,19 +265,19 @@ function drawLogo(now) {
 const ARTS = {
   // 敵とHPバー、まん中のゲートと、奥から近づいてくるポーズのカード
   pictbeat(c, W, H, t) {
-    c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
+    c.fillStyle = TH.bg; c.fillRect(0, 0, W, H);
     // 敵
     const ex = 70, ey = 62, r = 38, hit = (t % 2) < 0.15;
-    c.fillStyle = hit ? "#ffffff" : "#ff4fa3";
+    c.fillStyle = hit ? "#ffffff" : TH.boss;
     c.beginPath(); c.moveTo(ex - r * .62, ey - r * .55); c.lineTo(ex - r * .38, ey - r * 1.12); c.lineTo(ex - r * .1, ey - r * .78); c.fill();
     c.beginPath(); c.moveTo(ex + r * .62, ey - r * .55); c.lineTo(ex + r * .38, ey - r * 1.12); c.lineTo(ex + r * .1, ey - r * .78); c.fill();
     c.beginPath(); c.ellipse(ex, ey, r, r * .9, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#0d1124"; for (const s of [-1, 1]) { c.beginPath(); c.arc(ex + s * r * .38, ey - r * .1, r * .13, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = TH.bg; for (const s of [-1, 1]) { c.beginPath(); c.arc(ex + s * r * .38, ey - r * .1, r * .13, 0, Math.PI * 2); c.fill(); }
     // HPバー
     const hp = 1 - ((t % 8) / 8) * 0.8;
-    rr(c, 130, 44, 480, 22, 11); c.fillStyle = "#2a3356"; c.fill();
-    rr(c, 130, 44, 480 * hp, 22, 11); c.fillStyle = "#ff4fa3"; c.fill();
-    c.fillStyle = "#9aa4c2"; c.font = FONT(18); c.textBaseline = "alphabetic"; c.fillText("BOSS", 130, 36);
+    rr(c, 130, 44, 480, 22, 11); c.fillStyle = TH.line; c.fill();
+    rr(c, 130, 44, 480 * hp, 22, 11); c.fillStyle = TH.boss; c.fill();
+    c.fillStyle = TH.muted; c.font = FONT(18); c.textBaseline = "alphabetic"; c.fillText("BOSS", 130, 36);
     // 奥行きレーン：右上の奥から、まん中のゲートへカードが近づいてくる
     const G = { x: 300, y: 246, h: 200 }, F = { x: 540, y: 112 }, L = 3, K = 5, gap = 1.0;
     G.w = G.h * 0.62;
@@ -222,75 +286,75 @@ const ARTS = {
     c.beginPath(); c.moveTo(lx(L) - hw(L), bot(L)); c.lineTo(lx(L) + hw(L), bot(L)); c.lineTo(lx(-0.2) + hw(-0.2), bot(-0.2)); c.lineTo(lx(-0.2) - hw(-0.2), bot(-0.2)); c.closePath();
     c.fillStyle = "rgba(94,224,143,.1)"; c.fill(); c.lineWidth = 2; c.strokeStyle = "rgba(158,231,255,.4)"; c.stroke();
     const seq = ["banzai", "tpose", "rightUp", "leftUp"], open = (t % gap) > 0.75;
-    rr(c, G.x - G.w / 2 - 6, G.y - G.h / 2 - 6, G.w + 12, G.h + 12, 12); c.lineWidth = open ? 6 : 4; c.strokeStyle = open ? "#3ddc97" : "rgba(238,242,251,.6)"; c.stroke();
+    rr(c, G.x - G.w / 2 - 6, G.y - G.h / 2 - 6, G.w + 12, G.h + 12, 12); c.lineWidth = open ? 6 : 4; c.strokeStyle = open ? TH.ok : "rgba(238,242,251,.6)"; c.stroke();
     for (let k = 3; k >= 0; k--) {
       const n = Math.floor(t / gap) + k, dt = n * gap - t; if (dt < 0 || dt > L) continue;
       const s = sc(dt), h = G.h * s, w = h * 0.62, cy = bot(dt) - h / 2, x = lx(dt);
       c.globalAlpha = (s < 0.55 ? 1 : Math.max(0.3, 1 - (s - 0.55) / 0.45 * 0.7)) * Math.min(1, (L - dt) / 0.35);
-      rr(c, x - w / 2, cy - h / 2, w, h, 8); c.fillStyle = "#ffd23f"; c.fill();
+      rr(c, x - w / 2, cy - h / 2, w, h, 8); c.fillStyle = TH.note; c.fill();
       c.globalAlpha = Math.min(1, c.globalAlpha + 0.4);
-      drawPicto(c, POSES[seq[n % seq.length]], { x: x - w / 2 + 3, y: cy - h / 2 + 3, w: w - 6, h: h - 6 }, "#1a1400", 0.19 * (1 + (1 - s)));
+      drawPicto(c, POSES[seq[n % seq.length]], { x: x - w / 2 + 3, y: cy - h / 2 + 3, w: w - 6, h: h - 6 }, TH.ink, 0.19 * (1 + (1 - s)));
       c.globalAlpha = 1;
     }
     // 決まった！の表示
-    if ((t % gap) < 0.35) { c.font = FONT(40); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = "#0b0f1d"; c.strokeText("OK!", G.x, G.y - G.h / 2 - 22); c.fillStyle = "#3ddc97"; c.fillText("OK!", G.x, G.y - G.h / 2 - 22); c.textAlign = "left"; }
+    if ((t % gap) < 0.35) { c.font = FONT(40); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = TH.bg; c.strokeText("OK!", G.x, G.y - G.h / 2 - 22); c.fillStyle = TH.ok; c.fillText("OK!", G.x, G.y - G.h / 2 - 22); c.textAlign = "left"; }
   },
   // ハート3個とスピードアップ、どんどん速く流れるカード
   genkai(c, W, H, t) {
-    c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
+    c.fillStyle = TH.bg; c.fillRect(0, 0, W, H);
     const cyc = t % 10, lives = 3 - Math.min(2, Math.floor(cyc / 3.4));
     const heart = (x, y, s, on) => {
       c.save(); c.translate(x, y); c.scale(s, s); c.beginPath(); c.moveTo(0, .35);
       c.bezierCurveTo(-.1, .25, -.5, .05, -.5, -.2); c.bezierCurveTo(-.5, -.45, -.2, -.55, 0, -.3);
       c.bezierCurveTo(.2, -.55, .5, -.45, .5, -.2); c.bezierCurveTo(.5, .05, .1, .25, 0, .35); c.closePath();
-      if (on) { c.fillStyle = "#ff5d6c"; c.fill(); } else { c.lineWidth = .07; c.strokeStyle = "#4a5583"; c.stroke(); }
+      if (on) { c.fillStyle = TH.miss; c.fill(); } else { c.lineWidth = .07; c.strokeStyle = "#4a5583"; c.stroke(); }
       c.restore();
     };
     for (let i = 0; i < 3; i++) heart(46 + i * 52, 58, 46, i < lives);
     const bpm = 120 + Math.floor(cyc / 2) * 12;
-    c.fillStyle = "#7fe7ff"; c.font = FONT(26); c.textAlign = "right"; c.textBaseline = "alphabetic"; c.fillText(`BPM ${bpm}`, W - 24, 70); c.textAlign = "left";
-    c.fillStyle = "#161c36"; c.fillRect(0, 120, W, 220);
+    c.fillStyle = TH.perfect; c.font = FONT(26); c.textAlign = "right"; c.textBaseline = "alphabetic"; c.fillText(`BPM ${bpm}`, W - 24, 70); c.textAlign = "left";
+    c.fillStyle = TH.panel; c.fillRect(0, 120, W, 220);
     const jx = 92, cw = 124, ch = 160, cy = 230;
-    rr(c, jx - cw / 2 - 8, cy - ch / 2 - 8, cw + 16, ch + 16, 14); c.lineWidth = 6; c.strokeStyle = "#ffd23f"; c.stroke();
+    rr(c, jx - cw / 2 - 8, cy - ch / 2 - 8, cw + 16, ch + 16, 14); c.lineWidth = 6; c.strokeStyle = TH.note; c.stroke();
     const seq = ["star", "squat", "banzai", "tpose", "rightUp"], speed = 260 * bpm / 120, gap = 1.0 * 120 / bpm;
     for (let k = 0; k < 6; k++) {
       const n = Math.floor(t / gap) + k, x = jx + (n * gap - t) * speed;
       if (x < jx - 2 || x > W + cw) continue;
-      rr(c, x - cw / 2, cy - ch / 2, cw, ch, 12); c.fillStyle = "#ffd23f"; c.fill();
-      drawPicto(c, POSES[seq[n % seq.length]], { x: x - cw / 2 + 6, y: cy - ch / 2 + 6, w: cw - 12, h: ch - 12 }, "#1a1400", 0.19);
+      rr(c, x - cw / 2, cy - ch / 2, cw, ch, 12); c.fillStyle = TH.note; c.fill();
+      drawPicto(c, POSES[seq[n % seq.length]], { x: x - cw / 2 + 6, y: cy - ch / 2 + 6, w: cw - 12, h: ch - 12 }, TH.ink, 0.19);
     }
-    if ((cyc % 2) < 0.6) { c.font = FONT(40); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = "#0b0f1d"; c.strokeText("スピードアップ！", W / 2 + 60, 175); c.fillStyle = "#ffd23f"; c.fillText("スピードアップ！", W / 2 + 60, 175); c.textAlign = "left"; }
+    if ((cyc % 2) < 0.6) { c.font = FONT(40); c.textAlign = "center"; c.lineWidth = 8; c.strokeStyle = TH.bg; c.strokeText("スピードアップ！", W / 2 + 60, 175); c.fillStyle = TH.note; c.fillText("スピードアップ！", W / 2 + 60, 175); c.textAlign = "left"; }
   },
   // 立つ → 腕立て → ジャンプ をくり返すピクトグラムと、10回のカウンター
   burpee(c, W, H, t) {
-    c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
+    c.fillStyle = TH.bg; c.fillRect(0, 0, W, H);
     const ph = Math.floor(t / 0.9) % 3, reps = Math.floor(t / 2.7) % 11;
     const labels = ["立つ", "腕立て", "ジャンプ"];
     labels.forEach((l, i) => {
       const x = 40 + i * 190, on = i === ph;
-      rr(c, x, 26, 170, 60, 14); c.fillStyle = on ? "#ffd23f" : "#161c36"; c.fill();
-      c.fillStyle = on ? "#1a1400" : "#9aa4c2"; c.font = FONT(28); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(l, x + 85, 57);
+      rr(c, x, 26, 170, 60, 14); c.fillStyle = on ? TH.note : TH.panel; c.fill();
+      c.fillStyle = on ? TH.ink : TH.muted; c.font = FONT(28); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(l, x + 85, 57);
     });
     c.textAlign = "left";
-    c.fillStyle = "#161c36"; c.fillRect(0, 110, W, 240);
-    c.strokeStyle = "#2a3356"; c.lineWidth = 4; c.beginPath(); c.moveTo(40, 330); c.lineTo(W - 40, 330); c.stroke();
+    c.fillStyle = TH.panel; c.fillRect(0, 110, W, 240);
+    c.strokeStyle = TH.line; c.lineWidth = 4; c.beginPath(); c.moveTo(40, 330); c.lineTo(W - 40, 330); c.stroke();
     const cx = 220;
-    if (ph === 0) drawPicto(c, POSES.attention, { x: cx - 70, y: 130, w: 140, h: 200 }, "#eef2fb", 0.17);
-    else if (ph === 2) { const up = Math.sin(((t % 0.9) / 0.9) * Math.PI) * 40; drawPicto(c, POSES.jump, { x: cx - 80, y: 110 - up, w: 160, h: 200 }, "#eef2fb", 0.17); }
+    if (ph === 0) drawPicto(c, POSES.attention, { x: cx - 70, y: 130, w: 140, h: 200 }, TH.fg, 0.17);
+    else if (ph === 2) { const up = Math.sin(((t % 0.9) / 0.9) * Math.PI) * 40; drawPicto(c, POSES.jump, { x: cx - 80, y: 110 - up, w: 160, h: 200 }, TH.fg, 0.17); }
     else {
       // 横から見た腕立て
-      c.strokeStyle = "#eef2fb"; c.fillStyle = "#eef2fb"; c.lineCap = "round"; c.lineWidth = 16;
+      c.strokeStyle = TH.fg; c.fillStyle = TH.fg; c.lineCap = "round"; c.lineWidth = 16;
       c.beginPath(); c.moveTo(cx - 130, 326); c.lineTo(cx + 70, 270); c.stroke();
       c.lineWidth = 12; c.beginPath(); c.moveTo(cx + 60, 273); c.lineTo(cx + 64, 326); c.stroke();
       c.beginPath(); c.arc(cx + 104, 256, 22, 0, Math.PI * 2); c.fill();
     }
-    c.fillStyle = "#ffd23f"; c.font = FONT(64); c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillText(`${reps}/10`, 500, 230); c.font = FONT(22); c.fillStyle = "#9aa4c2"; c.fillText("回", 500, 285); c.textAlign = "left";
+    c.fillStyle = TH.note; c.font = FONT(64); c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(`${reps}/10`, 500, 230); c.font = FONT(22); c.fillStyle = TH.muted; c.fillText("回", 500, 285); c.textAlign = "left";
   },
   empty(c, W, H) {
-    c.fillStyle = "#0b0f1d"; c.fillRect(0, 0, W, H);
-    c.setLineDash([14, 12]); c.lineWidth = 4; c.strokeStyle = "#2a3356"; rr(c, 30, 30, W - 60, H - 60, 20); c.stroke(); c.setLineDash([]);
-    c.fillStyle = "#9aa4c2"; c.font = FONT(40); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("COMING SOON", W / 2, H / 2); c.textAlign = "left";
+    c.fillStyle = TH.bg; c.fillRect(0, 0, W, H);
+    c.setLineDash([14, 12]); c.lineWidth = 4; c.strokeStyle = TH.line; rr(c, 30, 30, W - 60, H - 60, 20); c.stroke(); c.setLineDash([]);
+    c.fillStyle = TH.muted; c.font = FONT(40); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("COMING SOON", W / 2, H / 2); c.textAlign = "left";
   },
 };
 
@@ -306,7 +370,7 @@ function renderSlots() {
     b.setAttribute("aria-pressed", String(i === selected));
     if (gm) {
       const cv = document.createElement("canvas"); cv.width = 100; cv.height = 120;
-      drawPicto(cv.getContext("2d"), POSES[gm.pose], { x: 0, y: 0, w: 100, h: 120 }, "#1a1400", 0.17);
+      drawPicto(cv.getContext("2d"), POSES[gm.pose], { x: 0, y: 0, w: 100, h: 120 }, TH.ink, 0.17);
       const sp = document.createElement("span"); sp.textContent = gm.slotLabel || gm.title;
       b.append(cv, sp); b.setAttribute("aria-label", gm.title);
     } else { b.textContent = "COMING SOON"; b.classList.add("soon"); b.setAttribute("aria-label", "準備中"); }
@@ -348,19 +412,67 @@ function animInfo(now) {
 function play() { const gm = SLOTS[selected]; if (gm) (window.pictSfx ? pictSfx.go(gm.href) : location.href = gm.href); }
 $("btnPlay").addEventListener("click", play);
 
-// ---------- 画面切り替え（#menu でメニュー、それ以外はタイトル） ----------
+// ---------- 画面切り替え（#menu でメニュー、#mypage でマイページ、それ以外はタイトル） ----------
 function show() {
-  const onMenu = location.hash === "#menu";
-  $("title").hidden = onMenu; $("menu").hidden = !onMenu;
-  requestAnimationFrame(onMenu ? animInfo : drawLogo);
+  const h = location.hash, onMenu = h === "#menu", onMy = h === "#mypage";
+  $("title").hidden = onMenu || onMy; $("menu").hidden = !onMenu; $("mypage").hidden = !onMy;
+  if (onMy) renderMy();
+  requestAnimationFrame(onMenu ? animInfo : onMy ? () => {} : drawLogo);
   window.scrollTo(0, 0);
 }
 // はじめてのときは、メニューへ行く前にアカウント（ニックネームと体重）を作る
 $("btnStart").addEventListener("click", () => { pictCal.ensureProfile(() => { showName(); location.hash = "menu"; }); });
-$("btnCal").addEventListener("click", () => pictCal.openCalendar());
-$("btnAcct").addEventListener("click", () => pictCal.editProfile(showName));
-function showName() { const p = pictCal.profile(); $("btnAcct").textContent = p ? `👤 ${p.name}` : pictCal.isGuest() ? "👤 ゲスト" : "👤"; }
+$("btnMy").addEventListener("click", () => { location.hash = "mypage"; });
+$("btnMyBack").addEventListener("click", () => { location.hash = "menu"; });
+$("btnAcct").addEventListener("click", () => pictCal.editProfile(() => { showName(); renderMy(); }));
+function showName() { const p = pictCal.profile(); $("btnMy").textContent = p ? `👤 ${p.name}` : "👤 マイページ"; $("btnMy").setAttribute("aria-label", "マイページ"); }
 showName();
+
+// ---------- ③ マイページ ----------
+let calView = null;
+function renderMy() {
+  const p = pictCal.profile(), st = pictCal.stats();
+  $("meName").textContent = p ? `${p.name} さん` : "ゲスト";
+  $("meSub").textContent = p ? `体重 ${p.weight}kg` : "アカウントを作ると体重でカロリーを計算";
+  $("btnAcct").textContent = p ? "編集" : "作る";
+  const me = $("meArt").getContext("2d"); me.clearRect(0, 0, 112, 128); drawPicto(me, POSES.banzai, { x: 8, y: 8, w: 96, h: 112 }, TH.ink, 0.17);
+  const num = (el, v, unit) => { el.textContent = v; const u = document.createElement("span"); u.textContent = unit; el.appendChild(u); };
+  num($("stToday"), st.todayK ? st.fmt(st.todayK) : "0", "kcal");
+  num($("stStreak"), String(st.streak), "日");
+  num($("stTotal"), st.total ? st.fmt(st.total) : "0", "kcal");
+  if (!calView) { calView = pictCal.calendarView(); $("calBox").appendChild(calView); } else calView.refresh();
+  renderColors();
+}
+// ゲームカラーの見本：ノーツのカード（中に人型）、成功の光の枠、ボス、コンボの数字
+function drawSwatch(c, T) {
+  const W = 200, H = 150; c.clearRect(0, 0, W, H);
+  c.fillStyle = T.bg; c.fillRect(0, 0, W, H);
+  c.fillStyle = T.panel; c.fillRect(0, 0, W, 30);
+  c.fillStyle = T.boss; c.beginPath(); c.arc(18, 15, 9, 0, Math.PI * 2); c.fill();
+  rr(c, 34, 10, 100, 10, 5); c.fillStyle = "rgba(0,0,0,.35)"; c.fill(); rr(c, 34, 10, 62, 10, 5); c.fillStyle = T.boss; c.fill();
+  c.fillStyle = T.gold; c.font = FONT(14); c.textAlign = "right"; c.textBaseline = "middle"; c.fillText("24", W - 10, 16); c.textAlign = "left";
+  rr(c, 150, 44, 26, 36, 4); c.globalAlpha = 0.7; c.fillStyle = T.note; c.fill(); c.globalAlpha = 1;
+  rr(c, 52, 38, 86, 104, 10); c.lineWidth = 4; c.strokeStyle = T.perfect; c.shadowColor = T.perfect; c.shadowBlur = 10; c.stroke(); c.shadowBlur = 0;
+  rr(c, 62, 46, 66, 88, 8); c.fillStyle = T.note; c.fill();
+  drawPicto(c, POSES.star, { x: 66, y: 50, w: 58, h: 80 }, T.ink, 0.18);
+}
+function renderColors() {
+  const fs = $("colors"), cur = pictTheme.current();
+  fs.querySelectorAll(".cl").forEach((e) => e.remove());
+  for (const [id, T] of Object.entries(pictTheme.themes)) {
+    const lb = document.createElement("label"); lb.className = "cl";
+    const inp = document.createElement("input"); inp.type = "radio"; inp.name = "theme"; inp.value = id; inp.checked = id === cur;
+    const cv = document.createElement("canvas"); cv.width = 200; cv.height = 150; cv.setAttribute("aria-hidden", "true"); drawSwatch(cv.getContext("2d"), T);
+    const b = document.createElement("b"); b.textContent = T.name;
+    const sm = document.createElement("small"); sm.textContent = (id === "neon" ? "おすすめ。" : "") + T.desc;
+    lb.append(inp, cv);
+    if (id === cur) { const now = document.createElement("span"); now.className = "now"; now.textContent = "えらび中"; lb.appendChild(now); }
+    lb.append(b, sm);
+    inp.addEventListener("change", () => { pictTheme.set(id); if (window.pictSfx) pictSfx.jon(); renderMy(); const k = $("colors").querySelector("input:checked"); if (k) k.focus(); });
+    fs.appendChild(lb);
+  }
+}
+
 $("btnBack").addEventListener("click", () => { location.hash = ""; });
 window.addEventListener("hashchange", show);
 // ゲームから戻ったときにベストスコアを読み直す
