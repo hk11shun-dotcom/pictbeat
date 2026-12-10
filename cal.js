@@ -2,7 +2,9 @@
 //  サーバーは使わず、この端末のブラウザの中（localStorage）だけに保存する。
 //  カロリー = 運動の強さ(METs) × 体重(kg) × 時間(時間) × 1.05。おおよその目安。
 (() => {
-  const KEY_PROFILE = "pictgate.profile", KEY_LOG = "pictgate.log";
+  const KEY_PROFILE = "pictgate.profile", KEY_LOG = "pictgate.log", KEY_GOAL = "pictgate.goal";
+  // 1日の目標（kcal）。マイページで選ぶ。達成した日はカレンダーに★、れんぞく日数が伸びる
+  const GOALS = [10, 20, 30, 50, 80];
   // ゲームごとの運動の強さ（METs）。たのしくポーズは軽め、バーピーは強め
   const GAMES = {
     pose:    { name: "たのしくポーズ",   mets: 4.0 },
@@ -30,6 +32,10 @@
   const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const fmtK = (k) => k < 10 ? k.toFixed(1) : Math.round(k).toLocaleString("ja-JP");
   const kcalOf = (game, sec, weight) => (GAMES[game]?.mets || 4) * weight * (sec / 3600) * 1.05;
+  const goal = () => { const g = Number(read(KEY_GOAL, 30)); return GOALS.includes(g) ? g : 30; };
+  const setGoal = (g) => { if (GOALS.includes(g)) write(KEY_GOAL, g); };
+  const weight = () => (profile() || {}).weight || DEFAULT_WEIGHT;
+  const dayKcal = (d = dayKey()) => log().filter(x => x.d === d).reduce((s, x) => s + x.kcal, 0);
   // 食べ物にたとえる：1個以上になるいちばん大きい食べ物。1個に届かなければアメ玉の何個分か
   function food(kcal) {
     let f = FOODS[0];
@@ -93,6 +99,8 @@
   .pc-grid .pc-wd { font-size: .72rem; color: var(--muted); font-weight: 700; }
   .pc-day { aspect-ratio: 1 / 1.15; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 2px; font-size: .72rem; font-variant-numeric: tabular-nums; min-width: 0; }
   .pc-day.pc-on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+  .pc-day.pc-goal { border-color: var(--gold); border-width: 2px; }
+  .pc-day.pc-goal > span:first-child { color: var(--gold); font-weight: 700; }
   .pc-day.pc-today { box-shadow: 0 0 0 2px var(--perfect) inset; }
   .pc-day .pc-st { font-size: 1.05rem; line-height: 1.15; }
   .pc-day .pc-k { font-size: .62rem; color: var(--accent); font-weight: 700; white-space: nowrap; }
@@ -152,7 +160,7 @@
     box.append(h("div", "pc-food", f.e), h("b", null, `${fmtK(kcal)} kcal 消費！`), h("span", null, `${f.text}${opt.demo ? "" : "！"}`));
     const today = log().filter(x => x.d === dayKey()).reduce((s, x) => s + x.kcal, 0);
     box.append(h("small", null, opt.demo ? "デモなので記録されません（おおよその目安）" :
-      `${p ? "" : `ゲストのため体重${DEFAULT_WEIGHT}kgで計算・`}今日の合計 ${fmtK(today)} kcal・おおよその目安`));
+      `${p ? "" : `ゲストのため体重${DEFAULT_WEIGHT}kgで計算・`}今日の合計 ${fmtK(today)} kcal${today >= goal() ? "（今日の目標たっせい！）" : `（目標まであと ${fmtK(goal() - today)} kcal）`}・おおよその目安`));
     return box;
   }
 
@@ -175,10 +183,11 @@
       const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
       for (let i = 0; i < first; i++) grid.append(h("div"));
       let total = 0, playDays = 0;
+      const gl = goal();
       for (let d = 1; d <= days; d++) {
         const key = `${ym}-${String(d).padStart(2, "0")}`, list = byDay[key], k = list ? list.reduce((s, x) => s + x.kcal, 0) : 0;
-        const cell = h("div", "pc-day" + (list ? " pc-on" : "") + (key === dayKey() ? " pc-today" : ""));
-        cell.append(h("span", null, String(d)));
+        const cell = h("div", "pc-day" + (list ? " pc-on" : "") + (k >= gl ? " pc-goal" : "") + (key === dayKey() ? " pc-today" : ""));
+        cell.append(h("span", null, k >= gl ? `★${d}` : String(d)));
         if (list) { total += k; playDays++; cell.append(h("span", "pc-st", food(k).e), h("span", "pc-k", fmtK(k))); cell.title = `${fmtK(k)} kcal`; }
         grid.append(cell);
       }
@@ -194,7 +203,7 @@
         for (const x of today.slice(-8).reverse()) { const li = h("li"); li.append(h("span", null, `${GAMES[x.game]?.name || x.game}（${Math.floor(x.sec / 60)}分${x.sec % 60}秒）`), h("span", null, `${fmtK(x.kcal)} kcal`)); ul.append(li); }
         box.append(ul);
       }
-      box.append(h("p", null, "スタンプは、その日に消費したカロリーを食べ物にたとえた絵です。カロリーはおおよその目安です。"));
+      box.append(h("p", null, `スタンプは、その日に消費したカロリーを食べ物にたとえた絵です。★は1日の目標（${gl} kcal）を達成した日。カロリーはおおよその目安です。`));
     }
     addCss(); render(); box.refresh = render;
     return box;
@@ -207,15 +216,25 @@
     card.append(cv, row);
   }
   // 今日の合計と、続けて遊んだ日数（今日まだなら昨日までの連続）
+  //  れんぞく日数 = 1日の目標を達成した日が続いた数。休んだ日は「おやすみ券」（週に1枚、月曜はじまり）で1日だけ途切れない
   function stats() {
-    const all = log(), days = new Set(all.map(x => x.d)), today = dayKey();
-    const todayK = all.filter(x => x.d === today).reduce((s, x) => s + x.kcal, 0);
-    const d = new Date(); if (!days.has(today)) d.setDate(d.getDate() - 1);
-    let streak = 0; while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
-    const total = all.reduce((s, x) => s + x.kcal, 0);
-    return { todayK, streak, playedToday: days.has(today), total, days: days.size, fmt: fmtK };
+    const all = log(), gl = goal(), byDay = {};
+    for (const x of all) byDay[x.d] = (byDay[x.d] || 0) + x.kcal;
+    const today = dayKey(), todayK = byDay[today] || 0, ok = (k) => (byDay[k] || 0) >= gl;
+    const week = (dt) => { const m = new Date(dt); m.setDate(m.getDate() - (m.getDay() + 6) % 7); return dayKey(m); };
+    const d = new Date(); if (!ok(today)) d.setDate(d.getDate() - 1);   // 今日まだなら昨日までで数える
+    let streak = 0, restUsed = new Set(), restThisWeek = false;
+    for (let i = 0; i < 400; i++) {
+      const k = dayKey(d);
+      if (ok(k)) streak++;
+      else if (streak > 0 && !restUsed.has(week(d))) { restUsed.add(week(d)); if (week(d) === week(new Date())) restThisWeek = true; }
+      else break;
+      d.setDate(d.getDate() - 1);
+    }
+    const total = all.reduce((s, x) => s + x.kcal, 0), everGoal = Object.keys(byDay).some(ok);
+    return { todayK, goal: gl, goalDone: todayK >= gl, streak, restLeft: !restThisWeek, everGoal, total, days: Object.keys(byDay).length, fmt: fmtK };
   }
 
-  window.pictCal = { profile, isGuest, ensureProfile, editProfile, record, openCalendar, calendarView, stats, food, kcalOf };
+  window.pictCal = { profile, isGuest, ensureProfile, editProfile, record, openCalendar, calendarView, stats, food, kcalOf, goal, setGoal, goals: GOALS, weight, dayKcal };
   window.pictTheme = { colors, themes: THEMES, current: themeId, set: setTheme, apply: applyTheme };
 })();

@@ -95,6 +95,19 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 }
 
 /* ③ マイページ */
+.goalbar { height: 14px; border-radius: 7px; background: var(--bg); overflow: hidden; }
+.goalbar div { height: 100%; border-radius: 7px; background: linear-gradient(90deg, var(--gold), #ff7a3d); width: 0; }
+.goalmsg { margin: 0; font-weight: 700; font-size: .95rem; }
+.goalmsg b { color: var(--gold); }
+.goalpick { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.goalpick legend { float: left; margin-right: 6px; font-size: .85rem; color: var(--muted); font-weight: 700; padding: 0; }
+.goalpick label { position: relative; }
+.goalpick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.goalpick span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-weight: 700; font-size: .85rem; }
+.goalpick input:checked + span { background: var(--gold); color: #1a1400; border-color: var(--gold); }
+.goalpick input:focus-visible + span { outline: 3px solid var(--fg); outline-offset: 2px; }
+.goalnote { margin: 0; color: var(--muted); font-size: .78rem; }
+.streak-chip { font-weight: 700; }
 .my { gap: 14px; }
 .my .col { display: flex; flex-direction: column; gap: 14px; }
 .my-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -174,6 +187,12 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
         <div class="tile"><small>れんぞく</small><b id="stStreak"></b></div>
         <div class="tile"><small>これまで</small><b id="stTotal"></b></div>
       </div>
+      <div class="goalbar" aria-hidden="true"><div id="goalFill"></div></div>
+      <p class="goalmsg" id="goalMsg"></p>
+      <fieldset class="goalpick" id="goalPick">
+        <legend>1日の目標</legend>
+      </fieldset>
+      <p class="goalnote" id="goalNote"></p>
     </div>
     <div class="my-card" id="calBox">
       <h3>日々のカレンダー</h3>
@@ -425,7 +444,11 @@ $("btnStart").addEventListener("click", () => { pictCal.ensureProfile(() => { sh
 $("btnMy").addEventListener("click", () => { location.hash = "mypage"; });
 $("btnMyBack").addEventListener("click", () => { location.hash = "menu"; });
 $("btnAcct").addEventListener("click", () => pictCal.editProfile(() => { showName(); renderMy(); }));
-function showName() { const p = pictCal.profile(); $("btnMy").textContent = p ? `👤 ${p.name}` : "👤 マイページ"; $("btnMy").setAttribute("aria-label", "マイページ"); }
+function showName() {
+  const p = pictCal.profile(), st = pictCal.stats();
+  $("btnMy").textContent = (p ? `👤 ${p.name}` : "👤 マイページ") + (st.streak > 0 ? `　🔥れんぞく${st.streak}日` : st.goalDone ? "　★今日たっせい" : "");
+  $("btnMy").setAttribute("aria-label", "マイページ");
+}
 showName();
 
 // ---------- ③ マイページ ----------
@@ -439,6 +462,15 @@ function renderMy() {
   const num = (el, v, unit) => { el.textContent = v; const u = document.createElement("span"); u.textContent = unit; el.appendChild(u); };
   num($("stToday"), st.todayK ? st.fmt(st.todayK) : "0", "kcal");
   num($("stStreak"), String(st.streak), "日");
+  $("goalFill").style.width = `${Math.min(100, st.todayK / st.goal * 100)}%`;
+  // 途切れても責めない。前向きな声かけだけ
+  const gm = $("goalMsg"); gm.textContent = "";
+  const bold = (t) => { const b = document.createElement("b"); b.textContent = t; return b; };
+  if (st.goalDone) gm.append("今日の目標 ", bold("たっせい！"), " カレンダーに★がつきました");
+  else if (st.streak === 0 && st.everGoal) gm.append("また今日から！ あと ", bold(`${st.fmt(st.goal - st.todayK)} kcal`), " で★");
+  else gm.append("あと ", bold(`${st.fmt(st.goal - st.todayK)} kcal`), " で今日の★");
+  $("goalNote").textContent = `れんぞく日数は、目標を達成した日が続いた数です。休んでも週に1日だけ「おやすみ券」で途切れません（今週の券：${st.restLeft ? "のこり1枚" : "使用ずみ"}）。`;
+  renderGoals(st.goal);
   num($("stTotal"), st.total ? st.fmt(st.total) : "0", "kcal");
   if (!calView) { calView = pictCal.calendarView(); $("calBox").appendChild(calView); } else calView.refresh();
   renderColors();
@@ -455,6 +487,15 @@ function drawSwatch(c, T) {
   rr(c, 52, 38, 86, 104, 10); c.lineWidth = 4; c.strokeStyle = T.perfect; c.shadowColor = T.perfect; c.shadowBlur = 10; c.stroke(); c.shadowBlur = 0;
   rr(c, 62, 46, 66, 88, 8); c.fillStyle = T.note; c.fill();
   drawPicto(c, POSES.star, { x: 66, y: 50, w: 58, h: 80 }, T.ink, 0.18);
+}
+function renderGoals(cur) {
+  const fs = $("goalPick"); fs.querySelectorAll("label").forEach((e) => e.remove());
+  for (const k of pictCal.goals) {
+    const lb = document.createElement("label"), inp = document.createElement("input"), sp = document.createElement("span");
+    inp.type = "radio"; inp.name = "goal"; inp.value = String(k); inp.checked = k === cur; sp.textContent = `${k} kcal`;
+    inp.addEventListener("change", () => { pictCal.setGoal(k); if (window.pictSfx) pictSfx.jon(); renderMy(); const c = $("goalPick").querySelector("input:checked"); if (c) c.focus(); });
+    lb.append(inp, sp); fs.appendChild(lb);
+  }
 }
 function renderColors() {
   const fs = $("colors"), cur = pictTheme.current();
@@ -476,7 +517,7 @@ function renderColors() {
 $("btnBack").addEventListener("click", () => { location.hash = ""; });
 window.addEventListener("hashchange", show);
 // ゲームから戻ったときにベストスコアを読み直す
-window.addEventListener("pageshow", () => { if (!$("menu").hidden) renderInfo(); });
+window.addEventListener("pageshow", () => { showName(); if (!$("menu").hidden) renderInfo(); if (!$("mypage").hidden) renderMy(); });
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { renderSlots(); renderInfo(); show(); });
 </script>
 
