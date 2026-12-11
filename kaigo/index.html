@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
 <script src="../cal.js"></script>
+<script src="voice.js"></script>
 <style>
 /* 介護レク向け：あたたかい明るい色、大きな文字、大きなボタン。ゲーム画面は画面いっぱい */
 :root {
@@ -160,7 +161,7 @@ const COURSES = [
   { id: "short", name: "みじかめ", note: "5つ・やく1分半", list: ["banzai", "tpose", "clap", "head", "finale"] },
   { id: "normal", name: "ふつう", note: "10こ・やく3分", list: ["banzai", "rightUp", "leftUp", "tpose", "clap", "head", "sideR", "sideL", "guts", "finale"] },
 ];
-const PRAISE = ["すばらしい！", "じょうず！", "いいですね！", "おみごと！", "ばっちり！"];
+const PRAISE = [["すばらしい！", "p_subarashii"], ["じょうず！", "p_jouzu"], ["いいですね！", "ok3"], ["おみごと！", "ok2"], ["ばっちり！", "p_batchiri"]];
 
 const $ = (id) => document.getElementById(id);
 const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -272,7 +273,7 @@ try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } ca
 let actx = null, master = null;
 function ensureAudio() {
   if (!actx) {
-    actx = new (window.AudioContext || window.webkitAudioContext)();
+    actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); window.kVoice?.load(actx);
     const lim = actx.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 10;
     master = actx.createGain(); master.gain.value = 0.9; master.connect(lim).connect(actx.destination);
   }
@@ -307,14 +308,10 @@ const SFX = {
 function applause(sec) { if (!actx) return; for (let i = 0; i < sec * 22; i++) noise(0.05 + Math.random() * 0.05, 0.25 + Math.random() * 0.35, Math.random() * sec, 1000 + Math.random() * 1500); }
 
 // ---------- 声 ----------
-let jaVoice = null;
-function pickVoice() { try { const vs = speechSynthesis.getVoices(); jaVoice = vs.find(v => /ja[-_]JP/i.test(v.lang) && /Kyoko|O-ren|Otoya|Hattori/i.test(v.name)) || vs.find(v => /^ja/i.test(v.lang)) || null; } catch {} }
-if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(str) {
-  if (!$("optVoice").checked || !window.speechSynthesis) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(str); u.lang = "ja-JP"; u.rate = 0.88; u.pitch = 1.1; if (jaVoice) u.voice = jaVoice; u.onstart = u.onend = () => { if (mode === "camera" && video.paused) video.play().catch(() => {}); }; speechSynthesis.speak(u); } catch {}
-}
-function unlockVoice() { if (!window.speechSynthesis) return; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {} }
+// ---------- 声（音声ファイルを Web Audio で鳴らす。voice.js） ----------
+//  iPhoneのSafariでは speechSynthesis で話すとカメラが止まる（WebKit Bug 218815）ので使わない
+function say(ids) { if (!$("optVoice").checked || !actx || !window.kVoice) return 0; return kVoice.play(actx, master, ids); }
+function unlockVoice() {}
 
 // ---------- ゲーム画面の配置（画面の大きさに合わせる。短い辺を720とする） ----------
 const cv = $("game"), g = cv.getContext("2d");
@@ -335,19 +332,20 @@ video.playsInline = true; video.muted = true; video.autoplay = true; video.setAt
 Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
 document.body.appendChild(video);
 
-// iPhoneでは声の読み上げや効果音のあとにカメラ映像が止まることがあるので、止まったら動かし直す
-let camStill = { t: 0, ct: -1 }, reopening = false;
+// カメラが止まったときの立て直し：一時停止なら再生し直す。カメラが切れた・1.5秒以上ミュートのままなら開き直す
+//  （以前は speechSynthesis がカメラを止めていた。声を音声ファイルにしたので通常は起きない）
+let mutedSince = null, reopening = false;
 function keepCam() {
   if (mode !== "camera" || !video.srcObject || reopening) return;
   if (video.paused) video.play().catch(() => {});
   const tr = video.srcObject.getVideoTracks()[0], tn = performance.now();
-  if (video.currentTime !== camStill.ct) { camStill = { t: tn, ct: video.currentTime }; return; }
-  if ((tr && tr.readyState === "ended") || tn - camStill.t > 2500) reopenCam();
+  if (tr && tr.muted) { if (mutedSince == null) mutedSince = tn; } else mutedSince = null;
+  if ((tr && tr.readyState === "ended") || (mutedSince != null && tn - mutedSince > 1500)) reopenCam();
 }
 async function reopenCam() {
   reopening = true;
   try { video.srcObject?.getTracks().forEach(t => t.stop()); video.srcObject = await openCamera(); await video.play(); } catch (e) { console.error(e); }
-  camStill = { t: performance.now(), ct: -1 }; reopening = false;
+  mutedSince = null; reopening = false;
 }
 video.addEventListener("pause", () => { if (mode === "camera" && video.srcObject) video.play().catch(() => {}); });
 let landmarker = null, lastVideoTime = -1, modelReadyResolve; const modelReady = new Promise(r => { modelReadyResolve = r; });
@@ -440,13 +438,13 @@ function newGame(m) {
 function setPhase(G, p) { G.phase = p; G.phaseT0 = now(); }
 function beginIntro(G) {
   if (G.phase !== "position") return;
-  setPhase(G, "intro"); G.start = now(); SFX.go(); say("それでは、はじめましょう！");
+  setPhase(G, "intro"); G.start = now(); SFX.go(); G.introLen = Math.max(T_INTRO, say(["start"]) + 0.5);
 }
 function nextMove(G) {
   G.idx++;
   if (G.idx >= G.list.length) { finish(G); return; }
   G.moveKey = G.list[G.idx]; G.hold = 0; G.clapN = 0; G.clapTogether = false; G.metAt = null;
-  setPhase(G, "show"); SFX.chime(); say((G.idx === 0 ? "まずは、" : G.idx === G.list.length - 1 ? "" : "つぎは、") + MOVES[G.moveKey].say);
+  setPhase(G, "show"); const vd = say([...(G.idx === 0 ? ["mazu"] : G.idx === G.list.length - 1 ? [] : ["tsugi"]), "mv_" + G.moveKey]); if (!vd) SFX.chime(); G.showLen = Math.max(T_SHOW, vd + 0.4);
 }
 function judge(G, J, dt) {
   const m = MOVES[G.moveKey], B = body(J); G.met = false;
@@ -465,12 +463,12 @@ function judge(G, J, dt) {
   if (G.met) { G.hold += dt; if (G.hold >= (EASY() ? 0.4 : 0.8)) success(G); }
 }
 function success(G) {
-  G.results[G.idx] = true; setPhase(G, "react"); G.praise = PRAISE[Math.floor(Math.random() * PRAISE.length)];
-  SFX.ok(); say(G.praise); burst(G, 34);
+  G.results[G.idx] = true; setPhase(G, "react"); const pr = PRAISE[Math.floor(Math.random() * PRAISE.length)]; G.praise = pr[0];
+  SFX.ok(); say([pr[1]]); burst(G, 34);
 }
 function miss(G) {
   G.results[G.idx] = false; setPhase(G, "react");
-  SFX.oshii(); say("おしい！ ドンマイ！");
+  SFX.oshii(); say(["oshii"]);
   for (let i = 0; i < 6; i++) G.fx.push({ kind: "note", t: now() + i * 0.15, x: CAM.x + CAM.w * (0.2 + Math.random() * 0.6), y: CAM.y + CAM.h * 0.75 });
 }
 function burst(G, n) {
@@ -484,7 +482,7 @@ function finish(G) {
   setPhase(G, "end");
   try { wakeLock?.release(); } catch {}
   const ok = G.results.filter(Boolean).length, total = G.list.length, sec = now() - (G.start || now());
-  SFX.fanfare(); say("よくできました！ おつかれさまでした");
+  SFX.fanfare(); say(["good_end", "otsukare"]);
   const p = $("result"); p.textContent = "";
   const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t != null) e.textContent = t; return e; };
   p.append(el("h2", null, "よくできました！"));
@@ -506,7 +504,7 @@ function drawHanamaru(c, S) {
   c.stroke();
 }
 function goHome() {
-  game = null; try { speechSynthesis.cancel(); } catch {} try { wakeLock?.release(); } catch {}
+  game = null; window.kVoice?.stop(); try { wakeLock?.release(); } catch {}
   $("play").hidden = true; $("home").hidden = false; requestAnimationFrame(drawHome);
 }
 
@@ -546,8 +544,8 @@ function frame() {
     text(g, pos.msg, CAM.x + CAM.w / 2, CAM.y + 108, 34, pos.ok ? C.green : C.accent, { maxW: CAM.w - 30 });
     text(g, "画面をタップしても はじまります", CAM.x + CAM.w / 2, CAM.y + CAM.h - 70, 26, "#ffffff", { stroke: "rgba(0,0,0,.6)", weight: 700, maxW: CAM.w - 30 });
     if (G.okSince != null) { g.fillStyle = C.green; g.fillRect(CAM.x, CAM.y, CAM.w * Math.min(1, (tn - G.okSince) / 1.5), 12); if (tn - G.okSince >= 1.5) beginIntro(G); }
-  } else if (G.phase === "intro") { if (el >= T_INTRO) nextMove(G); }
-  else if (G.phase === "show") { if (el >= T_SHOW) { setPhase(G, "go"); SFX.go(); } }
+  } else if (G.phase === "intro") { if (el >= (G.introLen || T_INTRO)) nextMove(G); }
+  else if (G.phase === "show") { if (el >= (G.showLen || T_SHOW)) { setPhase(G, "go"); SFX.go(); } }
   else if (G.phase === "go") { judge(G, joints, dt); if (G.phase === "go" && tn - G.phaseT0 >= T_GO) miss(G); }
   else if (G.phase === "react") { if (el >= T_REACT) nextMove(G); }
   // 3) お手本のうす重ね（体の位置に合わせて）と、自分の体の線
@@ -564,7 +562,7 @@ function frame() {
   // 5) 声かけの大きな文字と演出
   drawFx(G, tn, dt);
   const ccx = CAM.x + CAM.w / 2;
-  if (G.phase === "intro") { const n = Math.ceil(T_INTRO - el); text(g, "はじめます！", ccx, CAM.y + CAM.h * 0.4, 84, C.accent, { maxW: CAM.w - 40 }); text(g, n > 0 ? String(n) : "", ccx, CAM.y + CAM.h * 0.4 + 110, 90, C.ink); }
+  if (G.phase === "intro") { const n = Math.ceil((G.introLen || T_INTRO) - el); text(g, "はじめます！", ccx, CAM.y + CAM.h * 0.4, 84, C.accent, { maxW: CAM.w - 40 }); text(g, n > 0 ? String(n) : "", ccx, CAM.y + CAM.h * 0.4 + 110, 90, C.ink); }
   if (G.phase === "show") text(g, "よく みてね", ccx, CAM.y + 60, 50, C.ink, { maxW: CAM.w - 40 });
   if (G.phase === "go" && el < 1.4) { const s = Math.min(1, el / 0.18); g.save(); g.translate(ccx, CAM.y + CAM.h * 0.35); g.scale(0.6 + 0.4 * s, 0.6 + 0.4 * s); text(g, "どうぞ！", 0, 0, 110, C.accent); g.restore(); }
   if (G.phase === "go" && m.check === "clap") text(g, `パン ${G.clapN} / ${CLAPS}`, ccx, CAM.y + CAM.h - 80, 64, C.ink, { maxW: CAM.w - 40 });
@@ -710,6 +708,8 @@ try {
   const modelBuffer = new Uint8Array(await resp.arrayBuffer());
   const make = (delegate) => PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: modelBuffer, delegate }, runningMode: "VIDEO", numPoses: 1 });
   try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+  // 最初の1回の判定は準備（GPUの初期化）で1〜3秒かかるので、ゲームが始まる前にここで済ませておく
+  { const wc = document.createElement("canvas"); wc.width = wc.height = 256; wc.getContext("2d").fillRect(0, 0, 256, 256); try { landmarker.detectForVideo(wc, performance.now()); } catch {} }
   setStatus("じゅんびOK！「カメラで はじめる」を おしてください");
   modelReadyResolve(true);
 } catch (e) {
