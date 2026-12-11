@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="旗あげ">
+<meta name="theme-color" content="#fff7e6">
+<title>みんなで 旗あげゲーム</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<script src="../cal.js"></script>
+<style>
+/* 介護レク向け旗あげゲーム。体操と同じ明るい色・大きな文字。ゲーム画面はテレビに映すことを考えて画面いっぱい */
+:root {
+  --k-bg: #fff7e6; --k-ink: #2b2118; --k-muted: #6b5a48; --k-card: #ffffff; --k-line: #f0d9b5;
+  --k-accent: #ff7a45; --k-accent-dark: #c4501f; --k-red: #e0303f; --k-red-dark: #9e1b28;
+  --k-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--k-bg); color: var(--k-ink); }
+[hidden] { display: none !important; }
+body { font-family: var(--k-font); font-weight: 700; font-size: 20px; line-height: 1.6;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 4px solid var(--k-accent); outline-offset: 3px; }
+.home { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.left, .right { display: flex; flex-direction: column; gap: 16px; }
+.back { align-self: flex-start; color: var(--k-ink); font-size: 1rem; text-decoration: none; border: 2px solid var(--k-line); background: var(--k-card); border-radius: 12px; padding: 6px 14px; }
+.home h1 { margin: 0; text-align: center; font-weight: 900; font-size: clamp(1.9rem, 9.6vw, 3.2rem); line-height: 1.15; }
+.home h1 small { display: block; font-size: .45em; color: var(--k-muted); letter-spacing: .1em; }
+.home h1 .r { color: var(--k-red); }
+#homeArt { width: 100%; aspect-ratio: 2 / 1; display: block; }
+.lead { margin: 0; font-size: 1.2rem; text-align: center; text-wrap: balance; }
+.big { width: 100%; border-radius: 24px; padding: 18px 12px; font-size: clamp(1.25rem, 6.2vw, 1.6rem); font-weight: 900; border: 3px solid var(--k-ink); background: var(--k-card); color: var(--k-ink); box-shadow: 0 6px 0 var(--k-ink); }
+.big.primary { background: var(--k-red); color: #fff; border-color: var(--k-red-dark); box-shadow: 0 6px 0 var(--k-red-dark); }
+.big:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--k-ink); }
+.pick { display: flex; flex-direction: column; gap: 6px; }
+.pick > span { font-size: 1.05rem; }
+.chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; }
+.chip { border-radius: 16px; padding: 10px 6px; font-size: 1.1rem; font-weight: 900; border: 3px solid var(--k-line); background: var(--k-card); color: var(--k-ink); line-height: 1.25; }
+.chip small { display: block; font-size: .7rem; font-weight: 700; color: var(--k-muted); }
+.chip[aria-pressed="true"] { border-color: var(--k-red); background: #ffe3e6; }
+.status { margin: 0; text-align: center; font-size: 1rem; color: var(--k-muted); min-height: 1.6em; }
+.status.err { color: #c0293b; }
+details { background: var(--k-card); border: 2px solid var(--k-line); border-radius: 18px; padding: 12px 16px; }
+summary { cursor: pointer; font-size: 1.1rem; }
+details li, details p { font-size: 1rem; font-weight: 500; color: var(--k-muted); }
+details ul { padding-left: 1.2em; margin: 8px 0; }
+.opt { display: flex; align-items: center; gap: 12px; margin: 10px 0; font-size: 1.05rem; }
+.opt input { width: 26px; height: 26px; accent-color: var(--k-red); }
+@media (orientation: landscape) and (min-width: 700px) {
+  .home { max-width: 960px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
+}
+/* ゲーム画面 */
+.playwrap { position: fixed; inset: 0; background: #1d1a17; }
+.stage { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ctl { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: flex; gap: 8px; }
+.ctl button { border-radius: 14px; padding: 10px 18px; font-size: 1.05rem; font-weight: 900; border: 2px solid rgba(255,255,255,.8); background: rgba(43,33,24,.7); color: #fff; min-height: 48px; }
+.ctl button.go { background: var(--k-red); border-color: #fff; }
+.result { position: absolute; inset: 0; z-index: 4; overflow-y: auto; background: rgba(255,247,230,.97); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; padding: 24px 20px; text-align: center; }
+.result h2 { margin: 0; font-size: clamp(2.2rem, 9vw, 3.4rem); font-weight: 900; color: var(--k-red); line-height: 1.2; }
+.result canvas.maru { width: min(40vw, 180px); height: auto; aspect-ratio: 1; }
+.result .count { font-size: 1.7rem; font-weight: 900; }
+.result .msg { font-size: 1.25rem; margin: 0; text-wrap: balance; }
+.result .btns { display: flex; flex-direction: column; gap: 14px; width: min(100%, 480px); margin-top: 6px; }
+.result .pc-burn { width: min(100%, 480px); background: #fff; border: 2px solid var(--k-line); color: var(--k-ink); }
+.result .pc-burn b { color: var(--k-accent-dark); font-size: 1.4rem; }
+.result .pc-burn small { color: var(--k-muted); }
+@media (prefers-reduced-motion: reduce) { .big:active { transform: none; } }
+</style>
+</head><body>
+
+<section class="home" id="home">
+  <div class="left">
+    <a class="back" href="index.html">← すわって ピクト体操</a>
+    <h1><small>みんなで すわって</small><span class="r">旗</span>あげゲーム</h1>
+    <canvas id="homeArt" width="720" height="360" aria-label="赤と白の旗をもったピクトさん"></canvas>
+    <p class="lead"><b style="color:var(--k-red)">右手が 赤</b>、<b>左手が 白</b>。<br>こえを よく きいて 旗を あげよう！</p>
+  </div>
+  <div class="right">
+    <div class="pick" role="group" aria-label="むずかしさ"><span>むずかしさ</span><div class="chips" id="levels"></div></div>
+    <div class="pick" role="group" aria-label="かいすう"><span>かいすう</span><div class="chips" id="lens"></div></div>
+    <div class="pick" role="group" aria-label="あそびかた"><span>あそびかた</span><div class="chips" id="modes"></div></div>
+    <button class="big primary" id="btnCam" type="button">📷 カメラで はじめる</button>
+    <button class="big" id="btnDemo" type="button">👀 おためし（カメラなし）</button>
+    <p class="status" id="status">じゅんびちゅう…</p>
+    <details>
+      <summary>⚙️ せってい</summary>
+      <label class="opt"><input type="checkbox" id="optVoice" checked> こえで 号令を かける</label>
+      <label class="opt"><input type="checkbox" id="optHint" checked> お手本の絵を 出す（むずかしいでは 答えあわせの時だけ）</label>
+    </details>
+    <details>
+      <summary>📖 つかいかた（スタッフの方へ）</summary>
+      <ul>
+        <li>テレビにつないだPCやiPad、またはiPhoneを、座った方の上半身と頭の上まで映るように置きます。</li>
+        <li>右手に赤、左手に白の旗（なければ手だけ）を持ちます。画面は鏡のように映るので、右手は画面の右側に出ます。</li>
+        <li>「赤あげて」「白さげて」などの号令に合わせて手を上げ下げします。号令のあとの時間内に、手首が肩より上なら「あげた」と判定します。</li>
+        <li>「みんなで」は最大6人まで同時に判定し、正解した人数がチームのゲージにたまります。「紅白対抗」は画面の右半分が赤組、左半分が白組です。</li>
+        <li>職員の操作は「はじめる」「おわる」だけです。</li>
+        <li>映像は端末の中だけで処理し、保存も送信もしません。</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<section class="playwrap" id="play" hidden>
+  <div class="stage" id="stage">
+    <canvas id="game" aria-label="ゲーム画面"></canvas>
+    <div class="ctl"><button class="go" id="btnStart" type="button" hidden>はじめる</button><button id="btnQuit" type="button">おわる</button></div>
+    <div class="result" id="result" hidden></div>
+  </div>
+</section>
+
+<script type="module">
+{
+// =====================================================================
+// みんなで 旗あげゲーム
+//  号令（赤あげて／白さげない など）→ 時間内に手を上げ下げ → 正解した人数がチームのゲージにたまる
+//  判定は「手首が肩より上 = あげた」。号令の時間の終わりぎわ0.6秒で、いちばん多く正解できた瞬間を採用（とても甘い）
+// =====================================================================
+const ASSET = "../";
+const FAST = /[?&]fast/.test(location.search) ? 0.45 : 1;
+const LEVELS = [
+  { id: 1, name: "かんたん", note: "ゆっくり", win: 5.2, hint: 0, trick: 0, both: 0, combo: 0 },
+  { id: 2, name: "ふつう", note: "ひっかけ少し", win: 4.2, hint: 1.8, trick: 0.15, both: 0.15, combo: 0 },
+  { id: 3, name: "むずかしい", note: "ひっかけ多め", win: 3.4, hint: -1, trick: 0.25, both: 0.15, combo: 0.3 },
+];
+const LENS = [{ n: 10, name: "10かい", note: "やく1分半" }, { n: 20, name: "20かい", note: "やく3分" }];
+const MODES = [{ id: "solo", name: "ひとり", note: "1人で" }, { id: "team", name: "みんなで", note: "最大6人" }, { id: "vs", name: "紅白対抗", note: "左右で対決" }];
+const MAXP = 6;
+const C = { ink: "#2b2118", cream: "#fff7e6", card: "#ffffff", line: "#f0d9b5", accent: "#ff7a45", red: "#e0303f", white: "#ffffff", green: "#24a866", yellow: "#ffc93c", muted: "#6b5a48", pink: "#ff6f91" };
+const FONT = (px, w = 900) => `${w} ${px}px "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif`;
+const $ = (id) => document.getElementById(id);
+const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+// ---------- 設定 ----------
+const cfg = { level: store.get("hata.level", 1), len: store.get("hata.len", 10), mode: store.get("hata.mode", "solo") };
+if (!LEVELS.some(l => l.id === cfg.level)) cfg.level = 1;
+if (!LENS.some(l => l.n === cfg.len)) cfg.len = 10;
+if (!MODES.some(m => m.id === cfg.mode)) cfg.mode = "solo";
+function chips(boxId, items, key, val) {
+  const box = $(boxId); box.textContent = "";
+  for (const it of items) {
+    const v = it[val], b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(cfg[key] === v));
+    b.append(it.name); const s = document.createElement("small"); s.textContent = it.note; b.append(s);
+    b.addEventListener("click", () => { cfg[key] = v; store.set("hata." + key, v); renderChips(); });
+    box.append(b);
+  }
+}
+function renderChips() { chips("levels", LEVELS, "level", "id"); chips("lens", LENS, "len", "n"); chips("modes", MODES, "mode", "id"); }
+$("optVoice").checked = store.get("hata.voice", true); $("optHint").checked = store.get("hata.hint", true);
+$("optVoice").addEventListener("change", () => store.set("hata.voice", $("optVoice").checked));
+$("optHint").addEventListener("change", () => store.set("hata.hint", $("optHint").checked));
+function setStatus(t, err = false) { $("status").textContent = t; $("status").classList.toggle("err", err); }
+
+// ---------- ピクトさん（旗をもつ） ----------
+//  L = 画面の左側の腕 = 本人の左手 = 白、R = 画面の右側 = 本人の右手 = 赤（鏡写し）
+const ARMS = { up: { R: [70, 82], L: [110, 98] }, down: { R: [-55, -75], L: [-125, -105] } };
+function armPose(rUp, wUp) { const r = rUp ? ARMS.up.R : ARMS.down.R, l = wUp ? ARMS.up.L : ARMS.down.L; return { RUA: r[0], RFA: r[1], LUA: l[0], LFA: l[1] }; }
+function pictoPoints(pose) {
+  const dir = (deg, len, f) => ({ x: f.x + Math.cos(deg * Math.PI / 180) * len, y: f.y - Math.sin(deg * Math.PI / 180) * len });
+  const sh = { x: 0, y: 0.08 }, LE = dir(pose.LUA, 0.5, sh), LW = dir(pose.LFA, 0.46, LE), RE = dir(pose.RUA, 0.5, sh), RW = dir(pose.RFA, 0.46, RE);
+  return { neck: { x: 0, y: 0 }, sh, LE, LW, RE, RW, head: { x: 0, y: -0.3 }, hip: { x: 0, y: 1 }, lh: { x: -0.08, y: 1 }, rh: { x: 0.08, y: 1 }, LK: { x: -0.4, y: 1.12 }, RK: { x: 0.4, y: 1.12 }, LA: { x: -0.4, y: 1.72 }, RA: { x: 0.4, y: 1.72 } };
+}
+// 旗：手首から腕の向きにのびる棒と布。s=大きさの単位
+function flag(c, wrist, elbow, s, color, wave = 0) {
+  const dx = wrist.x - elbow.x, dy = wrist.y - elbow.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  const tip = { x: wrist.x + ux * s * 0.55, y: wrist.y + uy * s * 0.55 };
+  c.save(); c.lineCap = "round"; c.strokeStyle = "#8a6a43"; c.lineWidth = s * 0.06; c.beginPath(); c.moveTo(wrist.x - ux * s * 0.08, wrist.y - uy * s * 0.08); c.lineTo(tip.x, tip.y); c.stroke();
+  // 布は棒の先から、体の外側（腕の向きと直角の方向のうち下向きでない側）へ
+  let nx = -uy, ny = ux; if (Math.abs(ny) > 0.2 ? ny > 0 : (wrist.x < elbow.x ? nx > 0 : nx < 0)) { nx = -nx; ny = -ny; }
+  const w = s * 0.42, h = s * 0.32, a = { x: tip.x, y: tip.y }, b = { x: tip.x - ux * h, y: tip.y - uy * h };
+  const wv = Math.sin(wave) * s * 0.05;
+  c.beginPath(); c.moveTo(a.x, a.y);
+  c.quadraticCurveTo(a.x + nx * w * 0.5 + ux * wv, a.y + ny * w * 0.5 + uy * wv, a.x + nx * w, a.y + ny * w);
+  c.lineTo(b.x + nx * w, b.y + ny * w);
+  c.quadraticCurveTo(b.x + nx * w * 0.5 - ux * wv, b.y + ny * w * 0.5 - uy * wv, b.x, b.y); c.closePath();
+  c.fillStyle = color; c.fill(); c.lineWidth = s * 0.025; c.strokeStyle = color === C.white ? "#b9a68f" : "#7a1420"; c.stroke();
+  c.restore();
+}
+function drawPicto(c, pose, box, color, opt = {}) {
+  const P = pictoPoints(pose), fit = { minX: -1.5, maxX: 1.5, minY: -1.25, maxY: 1.8 };
+  const s = Math.min(box.w / (fit.maxX - fit.minX), box.h / (fit.maxY - fit.minY));
+  const ox = box.x + box.w / 2, oy = box.y + box.h / 2 - (fit.minY + fit.maxY) / 2 * s, T = (p) => ({ x: ox + p.x * s, y: oy + p.y * s });
+  c.save(); c.fillStyle = "rgba(160,130,100,.3)";   // いす
+  const b0 = T({ x: -0.42, y: 0.15 }), b1 = T({ x: 0.42, y: 1.1 }); c.fillRect(b0.x, b0.y, b1.x - b0.x, b1.y - b0.y); c.restore();
+  c.save(); c.strokeStyle = color; c.fillStyle = color; c.lineCap = "round"; c.lineJoin = "round";
+  const poly = (...ps) => { c.beginPath(); ps.map(T).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); };
+  c.lineWidth = s * 0.33; poly(P.neck, P.hip); c.lineWidth = s * 0.22;
+  poly(P.sh, P.LE, P.LW); poly(P.sh, P.RE, P.RW); poly(P.lh, P.LK, P.LA); poly(P.rh, P.RK, P.RA);
+  const h = T(P.head); c.beginPath(); c.arc(h.x, h.y, 0.21 * s, 0, Math.PI * 2); c.fill(); c.restore();
+  flag(c, T(P.RW), T(P.RE), s, C.red, opt.wave || 0); flag(c, T(P.LW), T(P.LE), s, C.white, (opt.wave || 0) + 1);
+}
+function text(c, str, x, y, px, fill, o = {}) {
+  c.save(); c.font = FONT(px, o.weight || 900); c.textAlign = o.align || "center"; c.textBaseline = "middle";
+  if (o.maxW) { const w = c.measureText(str).width; if (w > o.maxW) { px *= o.maxW / w; c.font = FONT(px, o.weight || 900); } }
+  if (o.stroke !== false) { c.lineJoin = "round"; c.lineWidth = o.lw || Math.max(6, px * 0.16); c.strokeStyle = o.stroke || "#ffffff"; c.strokeText(str, x, y); }
+  c.fillStyle = fill; c.fillText(str, x, y); c.restore();
+}
+// 色つきの号令（parts: [{t, col}]）を中央そろえで描く
+function richText(c, parts, x, y, px, maxW) {
+  c.save(); c.font = FONT(px); let w = parts.reduce((s, p) => s + c.measureText(p.t).width, 0);
+  if (w > maxW) { px *= maxW / w; c.font = FONT(px); w = maxW; }
+  let cx = x - w / 2; c.textBaseline = "middle"; c.textAlign = "left"; c.lineJoin = "round";
+  for (const p of parts) {
+    const pw = c.measureText(p.t).width;
+    if (p.box) { rr(c, cx - 4, y - px * 0.62, pw + 8, px * 1.24, px * 0.2); c.fillStyle = p.box; c.fill(); c.lineWidth = 3; c.strokeStyle = "#b9a68f"; c.stroke(); }
+    c.lineWidth = px * 0.14; c.strokeStyle = "#fff"; if (!p.box) c.strokeText(p.t, cx, y); c.fillStyle = p.col || C.ink; c.fillText(p.t, cx, y); cx += pw;
+  }
+  c.restore();
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+// ---------- ホームの絵 ----------
+const hg = $("homeArt").getContext("2d");
+const HOME = [[0, 0], [1, 0], [1, 1], [0, 1]];
+function drawHome(now) {
+  if ($("home").hidden) return;
+  const t = reduce ? 0 : now / 1000;
+  hg.clearRect(0, 0, 720, 360);
+  for (let i = 0; i < 3; i++) { const [r, w] = HOME[(Math.floor(t / 1.2) + i) % 4]; drawPicto(hg, armPose(r, w), { x: 10 + i * 240, y: 0, w: 220, h: 360 }, i === 1 ? C.accent : C.ink, { wave: t * 4 + i }); }
+  if (!reduce) requestAnimationFrame(drawHome);
+}
+
+// ---------- 号令をつくる ----------
+const RED = { t: "あか", col: C.red }, WHITE = { t: "しろ", col: C.ink, box: "#ffffff" };
+function makeCommand(st, L, first) {
+  const r = Math.random(), opts = [];
+  const verb = (up, neg) => up ? (neg ? "あげない" : "あげて") : (neg ? "さげない" : "さげて");
+  const single = (which, neg) => {
+    const cur = which === "r" ? st.r : st.w, up = !cur;   // いまと逆の動きを言う
+    const ts = { ...st }; if (!neg) ts[which] = up;
+    return { parts: [which === "r" ? RED : WHITE, { t: " " + verb(up, neg) }], say: `${which === "r" ? "あか" : "しろ"}、${verb(up, neg)}`, target: ts, trick: neg };
+  };
+  if (first) return single(Math.random() < 0.5 ? "r" : "w", false);
+  if (L.combo && r < L.combo) {
+    const a = single("r", Math.random() < L.trick), b = single("w", Math.random() < L.trick);
+    const target = { r: a.target.r, w: b.target.w }, first2 = Math.random() < 0.5;
+    const [x, y] = first2 ? [a, b] : [b, a];
+    return { parts: [...x.parts, { t: "　" }, ...y.parts], say: `${x.say}、${y.say}`, target, trick: a.trick || b.trick };
+  }
+  if (L.both && r < L.combo + L.both) {
+    const up = !(st.r && st.w);
+    if (st.r !== up || st.w !== up) return { parts: [RED, { t: "も " }, WHITE, { t: "も " + verb(up) }], say: `あかも しろも ${verb(up)}`, target: { r: up, w: up } };
+  }
+  return single(Math.random() < 0.5 ? "r" : "w", L.trick && Math.random() < L.trick);
+}
+
+// ---------- 音と声 ----------
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+let actx = null, master = null;
+function ensureAudio() {
+  if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); const lim = actx.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 10; master = actx.createGain(); master.gain.value = 0.9; master.connect(lim).connect(actx.destination); }
+  if (actx.state !== "running") actx.resume();
+  const b = actx.createBufferSource(); b.buffer = actx.createBuffer(1, 1, 22050); b.connect(actx.destination); b.start();
+}
+function tone(f, dur, peak = 0.25, type = "sine", delay = 0, to = null) {
+  if (!actx) return; const t = actx.currentTime + 0.01 + delay, o = actx.createOscillator(), v = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(peak, t + 0.015); v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(v).connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+function noise(dur, peak, delay = 0, f = 1200) {
+  if (!actx) return; const t = actx.currentTime + 0.01 + delay, n = Math.floor(actx.sampleRate * dur), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+  const s = actx.createBufferSource(), bp = actx.createBiquadFilter(), v = actx.createGain(); s.buffer = buf; bp.type = "bandpass"; bp.frequency.value = f; v.gain.value = peak;
+  s.connect(bp).connect(v).connect(master); s.start(t);
+}
+const SFX = {
+  call() { noise(0.25, 0.5, 0, 700); tone(660, 0.18, 0.15, "triangle"); },                 // 旗をふる音
+  ok() { [784, 988, 1319].forEach((f, i) => tone(f, 0.35, 0.22, "triangle", i * 0.08)); for (let i = 0; i < 14; i++) noise(0.05, 0.3, Math.random() * 0.8, 1300); },
+  oops() { tone(520, 0.25, 0.22, "sine", 0, 320); tone(700, 0.3, 0.18, "triangle", 0.28, 950); },
+  full() { [[523, 0], [659, .12], [784, .24], [1047, .36], [1319, .5]].forEach(([f, d]) => tone(f, 0.4, 0.22, "triangle", d)); for (let i = 0; i < 6; i++) { noise(0.5, 0.5, 0.6 + i * 0.25, 400); } },
+  fanfare() { [[523, 0], [659, .15], [784, .3], [1047, .45], [784, .75], [1047, .9]].forEach(([f, d]) => tone(f, d === .9 ? 1 : .3, 0.24, "triangle", d)); for (let i = 0; i < 50; i++) noise(0.06, 0.3, Math.random() * 2.2, 1200); },
+};
+let jaVoice = null;
+function pickVoice() { try { const vs = speechSynthesis.getVoices(); jaVoice = vs.find(v => /ja[-_]JP/i.test(v.lang) && /Kyoko|O-ren|Otoya|Hattori/i.test(v.name)) || vs.find(v => /^ja/i.test(v.lang)) || null; } catch {} }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(s, rate = 0.85) { if (!$("optVoice").checked || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(s); u.lang = "ja-JP"; u.rate = rate; u.pitch = 1.1; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch {} }
+function unlockVoice() { if (!window.speechSynthesis) return; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {} }
+
+// ---------- 画面の配置 ----------
+const cv = $("game"), g = cv.getContext("2d");
+let W = 720, H = 1280, LAND = false, PANEL, CAM;
+function layout() {
+  const r = $("stage").getBoundingClientRect(); if (!r.width || !r.height) return;
+  const k = 720 / Math.min(r.width, r.height); W = Math.round(r.width * k); H = Math.round(r.height * k); LAND = W > H; cv.width = W; cv.height = H;
+  if (LAND) { const pw = Math.round(Math.min(W * 0.42, 640)); PANEL = { x: 0, y: 0, w: pw, h: H }; CAM = { x: pw, y: 0, w: W - pw, h: H }; }
+  else { const ph = Math.round(H * 0.46); PANEL = { x: 0, y: 0, w: W, h: ph }; CAM = { x: 0, y: ph, w: W, h: H - ph }; }
+}
+window.addEventListener("resize", () => { if (!$("play").hidden) layout(); });
+
+// ---------- カメラと姿勢推定（複数人） ----------
+const video = document.createElement("video");
+video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", "");
+Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
+document.body.appendChild(video);
+let vision = null, fileset = null, modelBuf = null, landmarker = null, lmPoses = 0, lastVT = -1, tsLast = 0;
+async function ensureLandmarker(n) {
+  if (landmarker && lmPoses === n) return;
+  if (landmarker) { try { landmarker.close(); } catch {} landmarker = null; }
+  const make = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: n });
+  try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+  lmPoses = n; lastVT = -1;
+}
+function camFit() { const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; return { dx: CAM.x + (CAM.w - dw) / 2, dy: CAM.y + (CAM.h - dh) / 2, dw, dh }; }
+function toPerson(lm) {
+  const f = camFit(), P = (i) => { const p = lm[i]; if (!p || (p.visibility ?? 1) < 0.35) return null; return { x: f.dx + (1 - p.x) * f.dw, y: f.dy + p.y * f.dh }; };
+  // 本人の右（MediaPipe の right）= 鏡写しで画面の右 = 赤
+  return person({ nose: P(0), RS: P(12), LS: P(11), RE: P(14), LE: P(13), RW: P(16), LW: P(15) });
+}
+// 手首が肩より上なら「あげた」。手首が見えなくても、ひじが肩より上ならあげたことにする
+function person(J) {
+  if (!J.RS || !J.LS || !J.nose) return null;
+  const sw = Math.max(24, Math.hypot(J.RS.x - J.LS.x, J.RS.y - J.LS.y)), shY = (J.RS.y + J.LS.y) / 2;
+  const up = (w, e) => w ? w.y < shY - 0.15 * sw : !!e && e.y < shY - 0.05 * sw;
+  return { J, sw, x: (J.RS.x + J.LS.x) / 2, y: shY, r: up(J.RW, J.RE), w: up(J.LW, J.LE) };
+}
+
+// ---------- デモ：3人の自動プレイヤー（ときどき まちがえる・おくれる） ----------
+function demoPeople(G, tn) {
+  const n = cfg.mode === "solo" ? 1 : cfg.mode === "vs" ? 4 : 3, out = [];
+  for (let i = 0; i < n; i++) {
+    const bot = G.bots[i] || (G.bots[i] = { r: false, w: false, kr: 0, kw: 0 });
+    if (G.cmd && G.phase === "cmd" && bot.cmdId !== G.cmdN) {   // 号令ごとに、反応の早さと まちがいを決める
+      bot.cmdId = G.cmdN; bot.delay = 0.8 + Math.random() * 1.6 + i * 0.3; const wrong = Math.random() < (G.cmd.trick ? 0.35 : 0.12);
+      bot.tr = wrong ? !G.cmd.target.r : G.cmd.target.r; bot.tw = wrong && G.cmd.trick ? !G.cmd.target.w : G.cmd.target.w;
+    }
+    if (G.phase === "cmd" && tn - G.phaseT0 > (bot.delay || 1) * FAST) { bot.r = bot.tr; bot.w = bot.tw; }
+    bot.kr += ((bot.r ? 1 : 0) - bot.kr) * 0.2; bot.kw += ((bot.w ? 1 : 0) - bot.kw) * 0.2;
+    const cx = CAM.x + CAM.w * (n === 1 ? 0.5 : (i + 0.5) / n), s = Math.min(CAM.w / (n * 1.6), CAM.h / 3.2), cy = CAM.y + CAM.h * 0.4;
+    const lerp = (a, b, k) => a + (b - a) * k;
+    const pose = { RUA: lerp(ARMS.down.R[0], ARMS.up.R[0], bot.kr), RFA: lerp(ARMS.down.R[1], ARMS.up.R[1], bot.kr), LUA: lerp(ARMS.down.L[0], ARMS.up.L[0], bot.kw), LFA: lerp(ARMS.down.L[1], ARMS.up.L[1], bot.kw) };
+    const P = pictoPoints(pose), T = (p) => ({ x: cx + p.x * s, y: cy + p.y * s });
+    out.push(person({ nose: T(P.head), RS: T({ x: 0.17, y: 0.08 }), LS: T({ x: -0.17, y: 0.08 }), RE: T(P.RE), LE: T(P.LE), RW: T(P.RW), LW: T(P.LW) }));
+  }
+  return out.filter(Boolean);
+}
+
+// ---------- ゲームの進行 ----------
+const now = () => performance.now() / 1000;
+let game = null, mode = null, people = [], rafOn = false, wakeLock = null;
+const level = () => LEVELS.find(l => l.id === cfg.level);
+function newGame(m) {
+  mode = m; ensureAudio();
+  game = { phase: "ready", phaseT0: now(), st: { r: false, w: false }, cmd: null, cmdN: 0, total: cfg.len, hist: [], bots: [], gauge: { all: 0, red: 0, white: 0 }, goal: 1, full: 0, fx: [], start: null, readyOk: null, maxSeen: 0 };
+  $("home").hidden = true; $("play").hidden = false; $("result").hidden = true; $("btnStart").hidden = false;
+  layout();
+  try { navigator.wakeLock?.request("screen").then(l => { wakeLock = l; }).catch(() => {}); } catch {}
+  if (!rafOn) { rafOn = true; requestAnimationFrame(frame); }
+}
+function setPhase(G, p) { G.phase = p; G.phaseT0 = now(); }
+function begin(G) {
+  if (G.phase !== "ready") return;
+  $("btnStart").hidden = true;
+  const n = Math.max(1, Math.min(MAXP, G.maxSeen || people.length || 1));
+  G.players = n; G.goal = Math.max(1, Math.round(G.total * n * 0.7));   // 7割できればゲージ満タン
+  G.start = now(); setPhase(G, "intro");
+  say("あかは みぎて、しろは ひだりて です。 それでは、はじめましょう！");
+}
+function nextCmd(G) {
+  if (G.cmdN >= G.total) { finish(G); return; }
+  G.cmdN++; G.cmd = makeCommand(G.st, level(), G.cmdN === 1); G.best = null;
+  setPhase(G, "cmd"); SFX.call(); say(G.cmd.say, cfg.level === 3 ? 1.0 : 0.85);
+}
+// 号令の時間の終わりぎわ：いちばん多く正解できた瞬間を記録
+function sample(G) {
+  const T = G.cmd.target, team = (p) => p.x > CAM.x + CAM.w / 2 ? "red" : "white";
+  const marks = people.map(p => ({ x: p.x, y: p.J.nose.y, sw: p.sw, ok: p.r === T.r && p.w === T.w, team: team(p) }));
+  const ok = marks.filter(m => m.ok).length;
+  if (!G.best || ok > G.best.ok || (ok === G.best.ok && marks.length > G.best.marks.length)) G.best = { ok, marks };
+}
+function judge(G) {
+  const b = G.best || { ok: 0, marks: [] }, n = b.marks.length, ok = b.ok;
+  G.st = { ...G.cmd.target };
+  G.gauge.all += ok; for (const m of b.marks) if (m.ok) G.gauge[m.team]++;
+  G.hist.push({ ok, n }); G.res = b;
+  const good = n > 0 && ok >= Math.ceil(n / 2);
+  G.resGood = good; setPhase(G, "judge");
+  if (good) { SFX.ok(); say(n > 1 ? (ok === n ? "ぜんいん せいかい！" : "せいかい！") : ["せいかい！", "おみごと！", "いいですね！"][Math.floor(Math.random() * 3)], 1); }
+  else { SFX.oops(); say(n ? "おっと、ざんねん！" : "あれれ、みえないよ", 1); }
+  for (const m of b.marks) G.fx.push({ kind: m.ok ? "ok" : "ng", t: now(), x: m.x, y: m.y - m.sw * 1.1, sw: m.sw });
+  if (cfg.mode !== "vs" && G.gauge.all >= G.goal * (G.full + 1)) { G.full++; SFX.full(); G.fx.push({ kind: "fireworks", t: now() + 0.4 }); }
+}
+function finish(G) {
+  setPhase(G, "end"); try { wakeLock?.release(); } catch {}
+  SFX.fanfare();
+  const ok = G.hist.reduce((s, h) => s + h.ok, 0), tries = G.hist.reduce((s, h) => s + Math.max(1, h.n), 0), sec = now() - (G.start || now());
+  const p = $("result"); p.textContent = "";
+  const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s != null) e.textContent = s; return e; };
+  let title = "よくできました！", msg = "みんなで からだを うごかせました！";
+  if (cfg.mode === "vs") {
+    const r = G.gauge.red, w = G.gauge.white;
+    title = r === w ? "ひきわけ！" : r > w ? "赤組の かち！" : "白組の かち！";
+    msg = `赤組 ${r}かい・白組 ${w}かい せいかい。どちらも よく がんばりました！`;
+  } else if (G.full) msg = `ゲージ まんたん ${G.full}かい！ すばらしい チームワーク！`;
+  say(`${title} おつかれさまでした`);
+  p.append(el("h2", null, title));
+  const hc = el("canvas", "maru"); hc.width = hc.height = 240; drawMaru(hc.getContext("2d"), 240); p.append(hc);
+  p.append(el("div", "count", `🚩 せいかい ${ok} / ${tries}`));
+  p.append(el("p", "msg", msg));
+  if (window.pictCal) p.append(pictCal.record("hata", sec, { demo: mode === "demo" }));
+  const bx = el("div", "btns"), a = el("button", "big primary", "もういちど"), h = el("button", "big", "おわる");
+  a.type = h.type = "button"; a.addEventListener("click", () => { ensureAudio(); unlockVoice(); newGame(mode); }); h.addEventListener("click", goHome);
+  bx.append(a, h); p.append(bx);
+  setTimeout(() => { if (game === G) p.hidden = false; }, 1500);
+}
+function drawMaru(c, S) {
+  const cx = S / 2, cy = S / 2;
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; c.fillStyle = i % 2 ? "#ff9fb8" : C.pink; c.beginPath(); c.ellipse(cx + Math.cos(a) * S * .36, cy + Math.sin(a) * S * .36, S * .12, S * .08, a, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = C.red; c.lineWidth = S * .04; c.lineCap = "round"; c.beginPath();
+  for (let k = 0; k <= 2.6 * Math.PI * 2; k += 0.05) { const r = S * (.08 + .2 * k / (2.6 * Math.PI * 2)), x = cx + Math.cos(k - 1.2) * r, y = cy + Math.sin(k - 1.2) * r; k ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.stroke();
+}
+function goHome() { game = null; try { speechSynthesis.cancel(); } catch {} try { wakeLock?.release(); } catch {} $("play").hidden = true; $("home").hidden = false; requestAnimationFrame(drawHome); }
+
+// ---------- 毎フレーム ----------
+const T_INTRO = 4.5 * FAST, T_JUDGE = 2.0 * FAST;
+function frame() {
+  if (!game) { rafOn = false; return; }
+  requestAnimationFrame(frame);
+  const G = game, tn = now(), el = tn - G.phaseT0, L = level(), WIN = L.win * FAST;
+  g.fillStyle = "#1d1a17"; g.fillRect(0, 0, W, H);
+  if (mode === "camera" && video.readyState >= 2 && video.videoWidth) {
+    const f = camFit();
+    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); g.translate(f.dx + f.dw, f.dy); g.scale(-1, 1); g.drawImage(video, 0, 0, f.dw, f.dh); g.restore();
+    g.fillStyle = "rgba(29,26,23,.15)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
+    if (landmarker && video.currentTime !== lastVT) {
+      lastVT = video.currentTime; tsLast = Math.max(tsLast + 1, performance.now());
+      const res = landmarker.detectForVideo(video, tsLast);
+      people = (res.landmarks || []).map(toPerson).filter(Boolean);
+    }
+  } else if (mode === "demo") {
+    const grd = g.createLinearGradient(0, CAM.y, 0, CAM.y + CAM.h); grd.addColorStop(0, "#3b3229"); grd.addColorStop(1, "#5a4a3a");
+    g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
+    text(g, "おためし（自動）", CAM.x + 18, CAM.y + 28, 24, "rgba(255,255,255,.6)", { align: "left", stroke: false, weight: 700 });
+    people = demoPeople(G, tn);
+  }
+  // 紅白対抗：まん中の線とチーム名
+  if (cfg.mode === "vs") {
+    const mx = CAM.x + CAM.w / 2; g.save(); g.setLineDash([18, 14]); g.lineWidth = 5; g.strokeStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.moveTo(mx, CAM.y); g.lineTo(mx, CAM.y + CAM.h); g.stroke(); g.restore();
+    text(g, "白組", CAM.x + CAM.w * 0.25, CAM.y + CAM.h - 210, 44, C.ink); text(g, "赤組", CAM.x + CAM.w * 0.75, CAM.y + CAM.h - 210, 44, C.red);
+  }
+  // 進行
+  if (G.phase === "ready") {
+    G.maxSeen = Math.max(cfg.mode === "solo" ? 0 : 0, people.length);
+    if (cfg.mode === "solo") { if (people.length) { if (G.readyOk == null) G.readyOk = tn; if (tn - G.readyOk > 2) begin(G); } else G.readyOk = null; }
+  } else if (G.phase === "intro") { if (el >= T_INTRO) nextCmd(G); }
+  else if (G.phase === "cmd") { if (el >= WIN - 0.6 * FAST) sample(G); if (el >= WIN) judge(G); }
+  else if (G.phase === "judge") { if (el >= T_JUDGE) nextCmd(G); }
+  // 体の線と旗
+  const wave = tn * 6;
+  for (const p of people) drawPerson(p, wave);
+  drawPanel(G, tn, el, WIN);
+  drawGauges(G);
+  drawFx(G, tn);
+  const ccx = CAM.x + CAM.w / 2;
+  if (G.phase === "ready") {
+    text(g, people.length ? `${people.length}人 みえています` : "カメラの まえに すわってね", ccx, CAM.y + 56, 48, people.length ? C.green : C.accent, { maxW: CAM.w - 30 });
+    text(g, cfg.mode === "solo" ? "うつると じどうで はじまります" : "みんな うつったら「はじめる」", ccx, CAM.y + 116, 32, C.ink, { maxW: CAM.w - 30 });
+  }
+  if (G.phase === "intro") { text(g, "はじめます！", ccx, CAM.y + CAM.h * 0.3, 90, C.red, { maxW: CAM.w - 40 }); const n = Math.ceil(T_INTRO - el); if (n > 0) text(g, String(n), ccx, CAM.y + CAM.h * 0.3 + 110, 90, C.ink); }
+  if (G.phase === "judge") {
+    const b = G.res, n = b.marks.length;
+    g.save(); const k = Math.min(1, el / 0.2); g.translate(ccx, CAM.y + CAM.h * 0.24); g.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
+    text(g, n ? (G.resGood ? "せいかい！" : "おっと！") : "みえないよ", 0, 0, 104, G.resGood ? C.red : C.accent, { maxW: CAM.w - 30 });
+    if (n > 1) text(g, `${n}人中 ${b.ok}人 せいかい`, 0, 96, 50, C.ink, { maxW: CAM.w - 30 });
+    g.restore();
+  }
+}
+function drawPerson(p, wave) {
+  const J = p.J, lw = Math.max(10, p.sw * 0.16);
+  g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); g.lineCap = "round";
+  const seg = (a, b) => { if (!a || !b) return; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineWidth = lw + 6; g.strokeStyle = "rgba(43,33,24,.7)"; g.stroke(); g.lineWidth = lw; g.strokeStyle = "#fff"; g.stroke(); };
+  const mid = { x: p.x, y: p.y }; seg(mid, { x: p.x, y: p.y + p.sw * 1.6 }); seg(J.LS, J.RS); seg(J.LS, J.LE); seg(J.LE, J.LW); seg(J.RS, J.RE); seg(J.RE, J.RW);
+  g.beginPath(); g.arc(J.nose.x, J.nose.y, p.sw * 0.42, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 6; g.strokeStyle = "rgba(43,33,24,.7)"; g.stroke();
+  const s = p.sw * 2.2;
+  if (J.RW && J.RE) flag(g, J.RW, J.RE, s, C.red, wave);
+  if (J.LW && J.LE) flag(g, J.LW, J.LE, s, C.white, wave + 1);
+  g.restore();
+}
+function drawPanel(G, tn, el, WIN) {
+  const { x, y, w, h } = PANEL; g.fillStyle = C.cream; g.fillRect(x, y, w, h);
+  text(g, G.cmdN ? `${G.cmdN} / ${G.total}` : "", x + 24, y + 40, 34, C.muted, { align: "left", stroke: false });
+  text(g, level().name, x + w - 24, y + 40, 30, C.muted, { align: "right", stroke: false });
+  const textH = LAND ? 200 : 170, box = { x: x + 20, y: y + 72, w: w - 40, h: h - 72 - textH - 20 };
+  rr(g, box.x, box.y, box.w, box.h, 28); g.fillStyle = C.card; g.fill(); g.lineWidth = 8;
+  g.strokeStyle = G.phase === "judge" ? (G.resGood ? C.red : C.line) : G.phase === "cmd" ? C.accent : C.line; g.stroke();
+  const pb = { x: box.x + 10, y: box.y + 10, w: box.w - 20, h: box.h - 20 };
+  // お手本：ふつうは少し待ってから、むずかしいは答えあわせの時だけ
+  const L = level(), hintOn = $("optHint").checked;
+  let showPose = null;
+  if (G.phase === "cmd") showPose = hintOn && L.hint >= 0 && el >= L.hint * FAST ? G.cmd.target : null;
+  else if (G.phase === "judge") showPose = G.cmd.target;
+  else if (G.phase === "intro" || G.phase === "ready") showPose = { r: Math.floor(tn / 1.2) % 2 === 0, w: Math.floor(tn / 1.2 + 0.5) % 2 === 0 };
+  if (showPose) drawPicto(g, armPose(showPose.r, showPose.w), pb, C.ink, { wave: tn * 5 });
+  else text(g, "？", pb.x + pb.w / 2, pb.y + pb.h / 2, Math.min(pb.w, pb.h) * 0.6, "#e8d6bd", { stroke: false });
+  const ty = box.y + box.h + 20;
+  if (G.phase === "cmd" || G.phase === "judge") {
+    richText(g, G.cmd.parts, x + w / 2, ty + 70, 96, w - 40);
+    if (G.phase === "cmd") { const k = Math.max(0, 1 - el / WIN); g.fillStyle = C.line; g.fillRect(x + 30, ty + textH - 30, w - 60, 14); g.fillStyle = C.accent; g.fillRect(x + 30, ty + textH - 30, (w - 60) * k, 14); }
+    else if (G.cmd.trick) text(g, "ひっかけ でした！", x + w / 2, ty + 150, 40, C.accent, { maxW: w - 40 });
+  } else if (G.phase === "intro" || G.phase === "ready") {
+    richText(g, [{ t: "みぎて = " }, RED], x + w / 2, ty + 50, 64, w - 40);
+    richText(g, [{ t: "ひだりて = " }, WHITE], x + w / 2, ty + 130, 64, w - 40);
+  }
+}
+function drawGauges(G) {
+  if (G.phase === "ready") return;
+  const pad = 18, bh = 48, y = CAM.y + CAM.h - bh - 120;
+  const bar = (x, w, k, col, label) => {
+    rr(g, x, y, w, bh, bh / 2); g.fillStyle = "rgba(255,255,255,.85)"; g.fill();
+    if (k > 0) { rr(g, x, y, Math.max(bh, w * Math.min(1, k)), bh, bh / 2); g.fillStyle = col; g.fill(); }
+    g.lineWidth = 4; g.strokeStyle = C.ink; rr(g, x, y, w, bh, bh / 2); g.stroke();
+    text(g, label, x + w / 2, y + bh / 2 + 1, 28, C.ink, { maxW: w - 20 });
+  };
+  if (cfg.mode === "vs") {
+    const w = CAM.w / 2 - pad * 2, mx = Math.max(1, G.gauge.red, G.gauge.white, Math.round(G.total * 0.7 * Math.max(1, (G.players || 2) / 2)));
+    bar(CAM.x + pad, w, G.gauge.white / mx, "#d9d2c5", `白組 ${G.gauge.white}`); bar(CAM.x + CAM.w / 2 + pad, w, G.gauge.red / mx, C.red, `赤組 ${G.gauge.red}`);
+  } else {
+    const k = (G.gauge.all - G.goal * G.full) / G.goal;
+    bar(CAM.x + pad, CAM.w - pad * 2 - (LAND ? 0 : 0), G.full && k <= 0 ? 1 : k, C.yellow, G.full ? `チームゲージ（まんたん ${G.full}かい！）` : "チームゲージ");
+  }
+}
+function drawFx(G, tn) {
+  G.fx = G.fx.filter(f => tn - f.t < 3);
+  for (const f of G.fx) {
+    const k = tn - f.t; if (k < 0) continue;
+    if ((f.kind === "ok" || f.kind === "ng") && k < 1.8) {
+      const r = Math.max(28, f.sw * 0.5) * Math.min(1, k / 0.15);
+      g.save(); g.globalAlpha = k < 1.4 ? 1 : 1 - (k - 1.4) / 0.4; g.lineWidth = Math.max(8, r * 0.28); g.lineCap = "round";
+      g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth += 6;
+      const path = () => { g.beginPath(); if (f.kind === "ok") g.arc(f.x, f.y, r, 0, Math.PI * 2); else { g.moveTo(f.x - r, f.y - r); g.lineTo(f.x + r, f.y + r); g.moveTo(f.x + r, f.y - r); g.lineTo(f.x - r, f.y + r); } };
+      path(); g.stroke(); g.lineWidth -= 6; g.strokeStyle = f.kind === "ok" ? C.red : "#3a6fd8"; path(); g.stroke(); g.restore();
+    }
+    if (f.kind === "fireworks" && k < 2.6) {
+      for (let j = 0; j < 4; j++) {
+        const cx = CAM.x + CAM.w * (0.2 + 0.2 * j), cy = CAM.y + CAM.h * (0.22 + 0.1 * (j % 2)), kk = Math.max(0, k - j * 0.25), R = kk * 260;
+        if (kk <= 0 || kk > 1.6) continue;
+        g.save(); g.globalAlpha = 1 - kk / 1.6;
+        for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; g.fillStyle = [C.red, C.yellow, "#ffffff", C.pink][i % 4]; g.beginPath(); g.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R + kk * kk * 60, 9, 0, Math.PI * 2); g.fill(); }
+        g.restore();
+      }
+      text(g, "ゲージ まんたん！", CAM.x + CAM.w / 2, CAM.y + CAM.h * 0.5, 80, C.red, { maxW: CAM.w - 30 });
+    }
+  }
+}
+
+// ---------- ボタン ----------
+async function openCamera() {
+  const tries = [{ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }, { video: true, audio: false }];
+  let last; for (const c of tries) { try { return await navigator.mediaDevices.getUserMedia(c); } catch (e) { last = e; if (e && e.name === "NotAllowedError") break; } } throw last;
+}
+let modelReadyResolve; const modelReady = new Promise(r => { modelReadyResolve = r; });
+$("btnCam").addEventListener("click", async () => {
+  ensureAudio(); unlockVoice();
+  try {
+    if (!video.srcObject) { if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error("unsupported"); setStatus("カメラを じゅんびしています…"); video.srcObject = await openCamera(); }
+    await video.play();
+  } catch (e) { console.error(e); setStatus(e && e.name === "NotAllowedError" ? "カメラが 許可されていません。ブラウザの設定で カメラを 許可してください。" : "カメラを ひらけませんでした。「おためし」なら すぐ ためせます。", true); return; }
+  setStatus("じゅんびちゅう…"); if (!(await modelReady)) return;
+  try { await ensureLandmarker(cfg.mode === "solo" ? 1 : MAXP); } catch (e) { setStatus("判定の じゅんびが できませんでした", true); return; }
+  setStatus("じゅんびOK"); newGame("camera");
+});
+$("btnDemo").addEventListener("click", () => { ensureAudio(); unlockVoice(); newGame("demo"); if (/[?&]autodemo/.test(location.search)) begin(game); });
+$("btnStart").addEventListener("click", () => { if (game) { ensureAudio(); begin(game); } });
+$("btnQuit").addEventListener("click", goHome);
+$("game").addEventListener("click", () => { if (game && game.phase === "ready") begin(game); });
+
+// ---------- はじめに ----------
+renderChips();
+try { await document.fonts.load(FONT(40)); } catch {}
+requestAnimationFrame(drawHome);
+if (/[?&]autodemo/.test(location.search)) { const m = location.search.match(/mode=(\w+)/), l = location.search.match(/level=(\d)/); if (m) cfg.mode = m[1]; if (l) cfg.level = Number(l[1]); $("btnDemo").click(); }
+try {
+  const base = new URL(ASSET + "lib/", location.href).href;
+  vision = await import(base + "vision_bundle.mjs");
+  fileset = await vision.FilesetResolver.forVisionTasks(base + "wasm");
+  const r = await fetch(new URL(ASSET + "models/pose_landmarker_lite.task.wasm", location.href).href);
+  if (!r.ok) throw new Error("モデルを取得できません (" + r.status + ")");
+  modelBuf = new Uint8Array(await r.arrayBuffer());
+  setStatus("じゅんびOK！「カメラで はじめる」を おしてください"); modelReadyResolve(true);
+} catch (e) { console.error(e); setStatus("じゅんびが できませんでした。「おためし」は あそべます。", true); modelReadyResolve(false); }
+}
+</script>
+</body></html>

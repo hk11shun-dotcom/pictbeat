@@ -38,6 +38,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 4px 
 #homeArt { width: 100%; max-width: 100%; aspect-ratio: 2 / 1; display: block; }
 .lead { margin: 0; font-size: 1.25rem; text-align: center; text-wrap: balance; }
 .big { width: 100%; border-radius: 24px; padding: 18px 12px; font-size: clamp(1.25rem, 6.2vw, 1.6rem); font-weight: 900; border: 3px solid var(--k-ink); background: var(--k-card); color: var(--k-ink); box-shadow: 0 6px 0 var(--k-ink); }
+.big.hata { display: block; text-align: center; text-decoration: none; background: #e0303f; color: #fff; border-color: #9e1b28; box-shadow: 0 6px 0 #9e1b28; }
 .big.primary { background: var(--k-accent); color: #fff; border-color: var(--k-accent-dark); box-shadow: 0 6px 0 var(--k-accent-dark); }
 .big:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--k-ink); }
 .big.primary:active { box-shadow: 0 2px 0 var(--k-accent-dark); }
@@ -96,6 +97,7 @@ details ul { padding-left: 1.2em; margin: 8px 0; }
     </div>
     <button class="big primary" id="btnCam" type="button">📷 カメラで はじめる</button>
     <button class="big" id="btnDemo" type="button">👀 おためし（カメラなし）</button>
+    <a class="big hata" href="hata.html">🚩 旗あげゲームへ</a>
     <p class="status" id="status">じゅんびちゅう… （はじめては すこし じかんが かかります）</p>
     <div class="row"><button id="btnCal" type="button">📅 きろく</button></div>
     <details>
