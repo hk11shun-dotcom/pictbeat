@@ -312,7 +312,7 @@ function pickVoice() { try { const vs = speechSynthesis.getVoices(); jaVoice = v
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function say(str) {
   if (!$("optVoice").checked || !window.speechSynthesis) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(str); u.lang = "ja-JP"; u.rate = 0.88; u.pitch = 1.1; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(str); u.lang = "ja-JP"; u.rate = 0.88; u.pitch = 1.1; if (jaVoice) u.voice = jaVoice; u.onstart = u.onend = () => { if (mode === "camera" && video.paused) video.play().catch(() => {}); }; speechSynthesis.speak(u); } catch {}
 }
 function unlockVoice() { if (!window.speechSynthesis) return; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {} }
 
@@ -334,6 +334,22 @@ const video = document.createElement("video");
 video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", ""); video.setAttribute("muted", "");
 Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
 document.body.appendChild(video);
+
+// iPhoneでは声の読み上げや効果音のあとにカメラ映像が止まることがあるので、止まったら動かし直す
+let camStill = { t: 0, ct: -1 }, reopening = false;
+function keepCam() {
+  if (mode !== "camera" || !video.srcObject || reopening) return;
+  if (video.paused) video.play().catch(() => {});
+  const tr = video.srcObject.getVideoTracks()[0], tn = performance.now();
+  if (video.currentTime !== camStill.ct) { camStill = { t: tn, ct: video.currentTime }; return; }
+  if ((tr && tr.readyState === "ended") || tn - camStill.t > 2500) reopenCam();
+}
+async function reopenCam() {
+  reopening = true;
+  try { video.srcObject?.getTracks().forEach(t => t.stop()); video.srcObject = await openCamera(); await video.play(); } catch (e) { console.error(e); }
+  camStill = { t: performance.now(), ct: -1 }; reopening = false;
+}
+video.addEventListener("pause", () => { if (mode === "camera" && video.srcObject) video.play().catch(() => {}); });
 let landmarker = null, lastVideoTime = -1, modelReadyResolve; const modelReady = new Promise(r => { modelReadyResolve = r; });
 const MP = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24 };
 function camFit() {
@@ -502,6 +518,7 @@ function frame() {
   const el = tn - G.phaseT0;
   // 1) カメラ映像と体の位置
   g.fillStyle = "#1d1a17"; g.fillRect(0, 0, W, H);
+  if (mode === "camera") keepCam();
   if (mode === "camera" && video.readyState >= 2 && video.videoWidth) {
     const f = camFit();
     g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); g.translate(f.dx + f.dw, f.dy); g.scale(-1, 1); g.drawImage(video, 0, 0, f.dw, f.dh); g.restore();
