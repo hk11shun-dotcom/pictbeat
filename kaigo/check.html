@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>みんなで判定チェック（技術検証）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+/* 技術検証ツール：カメラ1台で何人まで判定できるかを測る。施設のテレビに映すことを考えて横長・大きめの数字 */
+:root { --bg: #fff7e6; --ink: #2b2118; --muted: #6b5a48; --card: #fff; --line: #f0d9b5; --accent: #ff7a45; --ok: #1f9d5c; --ng: #c0293b;
+  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif; color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 700 16px/1.55 var(--font); padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+[hidden] { display: none !important; }
+h1 { font-size: 1.4rem; font-weight: 900; margin: 0; }
+h1 small { font-size: .8rem; color: var(--muted); margin-left: 8px; }
+a { color: var(--accent); }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 960px) { .grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } .view { position: sticky; top: 10px; } }
+.view { position: relative; background: #1d1a17; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; }
+.view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.side { display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.card h2 { font-size: 1.05rem; margin: 0 0 6px; }
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.nums b { display: block; font-size: 2rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.nums span { font-size: .8rem; color: var(--muted); }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; margin: 8px 0; }
+select, input[type=number] { font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); }
+.chk { display: flex; gap: 8px; align-items: center; font-size: .95rem; margin: 6px 0; }
+.chk input { width: 22px; height: 22px; accent-color: var(--accent); }
+button { font: inherit; font-weight: 900; border-radius: 12px; padding: 12px 14px; border: 2px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer; min-height: 44px; }
+button.primary { background: var(--accent); border-color: #c4501f; color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1 1 140px; }
+.status { font-size: .9rem; color: var(--muted); margin: 6px 0 0; }
+.status.err { color: var(--ng); }
+.bar { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 6px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+td, th { padding: 4px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ok { color: var(--ok); } .ng { color: var(--ng); }
+.verdict { font-size: 1.3rem; font-weight: 900; margin: 4px 0; }
+ul.help { margin: 4px 0; padding-left: 1.2em; font-weight: 500; color: var(--muted); font-size: .9rem; }
+.hist { max-height: 220px; overflow: auto; }
+</style>
+</head><body>
+<div class="top">
+  <h1>みんなで判定チェック<small>カメラ1台で何人まで判定できるかを測ります</small></h1>
+  <a href="index.html">← すわって ピクト体操へ</a>
+</div>
+
+<div class="grid">
+  <div class="view" id="view"><canvas id="cv" width="1280" height="720" aria-label="カメラ映像と判定した人の骨格"></canvas></div>
+
+  <div class="side">
+    <div class="card">
+      <div class="nums">
+        <div><b id="nPeople">-</b><span>映っている人</span></div>
+        <div><b id="nWrist">-</b><span>両手首OK</span></div>
+        <div><b id="nFps">-</b><span>判定/秒</span></div>
+      </div>
+      <p class="status" id="status">準備中：判定モデルを読み込んでいます…</p>
+    </div>
+
+    <div class="card">
+      <h2>1. 映像</h2>
+      <div class="row">
+        <button class="primary" id="btnCam" type="button">📷 カメラを使う</button>
+        <button id="btnFile" type="button">🎞 動画ファイル</button>
+      </div>
+      <input type="file" id="file" accept="video/*" hidden>
+      <label class="f">カメラの種類（USB広角カメラなど）<select id="camSel"><option value="">（カメラを使うと選べます）</option></select></label>
+      <label class="chk"><input type="checkbox" id="mirror" checked> 鏡のように左右反転して表示</label>
+    </div>
+
+    <div class="card">
+      <h2>2. 判定の設定</h2>
+      <label class="f">最大人数（numPoses）<input type="number" id="numPoses" min="1" max="15" value="10"></label>
+      <label class="f">モデル
+        <select id="model">
+          <option value="lite">lite（軽い・今のアプリと同じ）</option>
+          <option value="full">full（重いが遠くの人に強い・ネットから約9MB）</option>
+        </select></label>
+      <label class="f">方式
+        <select id="split">
+          <option value="1">画面全体を1回で判定</option>
+          <option value="2">画面を左右2つに分けて判定（紅白対抗向け）</option>
+          <option value="3">画面を3つに分けて判定</option>
+        </select></label>
+      <label class="f">見つける感度（低いほど小さい人も拾うが誤検出が増える）
+        <select id="conf"><option value="0.3">ゆるい 0.3</option><option value="0.5" selected>ふつう 0.5</option><option value="0.7">きびしい 0.7</option></select></label>
+    </div>
+
+    <div class="card">
+      <h2>3. 測定する</h2>
+      <div class="row">
+        <label class="f">座っている人数<input type="number" id="expect" min="1" max="15" value="10"></label>
+        <label class="f">測る時間<select id="dur"><option value="30">30秒</option><option value="60" selected>60秒</option></select></label>
+      </div>
+      <label class="f">メモ（カメラの高さ・距離・配置など）<input type="text" id="memo" placeholder="例：U字10人、カメラ高さ1.5m、距離3m" style="font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:2px solid var(--line)"></label>
+      <button class="primary" id="btnMeasure" type="button" style="width:100%" disabled>▶ 測定スタート</button>
+      <div class="bar"><i id="prog"></i></div>
+      <div id="result"></div>
+    </div>
+
+    <div class="card">
+      <h2>これまでの測定</h2>
+      <div class="hist"><table id="hist"></table></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnCopy" type="button">📋 結果をコピー</button>
+        <button id="btnClear" type="button">消す</button>
+      </div>
+      <p class="status" id="copyMsg"></p>
+    </div>
+
+    <details class="card">
+      <summary>測り方（スタッフの方へ）</summary>
+      <ul class="help">
+        <li>テレビの前にU字などで実際の配置どおりに座ってもらい、全員が映るようにカメラを置きます。</li>
+        <li>「座っている人数」を入れて測定スタート。測定中は全員に、ときどき手を上げ下げしてもらってください。</li>
+        <li>目標：<b>両手首の検出率 9割以上</b>、<b>判定/秒 15以上</b>。</li>
+        <li>カメラの高さ・距離・モデル・方式を変えて何回か測り、いちばん良い組み合わせを探します。</li>
+        <li>映像はこの端末の中だけで処理し、保存も送信もしません。動画ファイルも端末内で読むだけです。</li>
+      </ul>
+    </details>
+  </div>
+</div>
+
+<script type="module">
+{
+const ASSET = "../";
+const FULL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
+const COLORS = ["#ff7a45", "#3a86ff", "#24a866", "#e0303f", "#8f5cf7", "#ffb703", "#00b4d8", "#ff6f91", "#6a994e", "#9c6644", "#577590", "#f72585", "#4cc9f0", "#bc6c25", "#2a9d8f"];
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), g = cv.getContext("2d");
+const video = document.createElement("video");
+video.playsInline = true; video.muted = true; video.autoplay = true; video.loop = true; video.setAttribute("playsinline", "");
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const LOG_KEY = "kaigo.check.log";
+
+let vision = null, fileset = null, liteBuf = null, fullBuf = null, marks = [], building = null, lastVT = -1, ts = 0;
+let people = [], fpsTimes = [], measure = null, source = null;
+function setStatus(t, err) { $("status").textContent = t; $("status").classList.toggle("err", !!err); }
+
+// ---------- 判定モデル ----------
+async function loadVision() {
+  const base = new URL(ASSET + "lib/", location.href).href;
+  vision = await import(base + "vision_bundle.mjs");
+  fileset = await vision.FilesetResolver.forVisionTasks(base + "wasm");
+  const r = await fetch(new URL(ASSET + "models/pose_landmarker_lite.task.wasm", location.href).href);
+  if (!r.ok) throw new Error("モデルを取得できません (" + r.status + ")");
+  liteBuf = new Uint8Array(await r.arrayBuffer());
+}
+async function modelBuf() {
+  if ($("model").value !== "full") return liteBuf;
+  if (!fullBuf) {
+    setStatus("full モデルをダウンロード中…（約9MB）");
+    const r = await fetch(FULL_URL); if (!r.ok) throw new Error("full モデルを取得できません (" + r.status + ")");
+    fullBuf = new Uint8Array(await r.arrayBuffer());
+  }
+  return fullBuf;
+}
+// 設定が変わったら作り直す（分割するときは区画ごとに1つずつ）
+async function rebuild() {
+  if (!fileset) return;
+  const my = building = {};
+  try {
+    for (const m of marks) try { m.close(); } catch {}
+    marks = [];
+    const buf = await modelBuf(), parts = Number($("split").value), n = Math.max(1, Math.min(15, Number($("numPoses").value) || 10));
+    const per = parts > 1 ? Math.max(1, Math.ceil(n / parts) + 1) : n, c = Number($("conf").value);
+    const make = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: per,
+      minPoseDetectionConfidence: c, minPosePresenceConfidence: c, minTrackingConfidence: c });
+    const out = [];
+    for (let i = 0; i < parts; i++) { let m; try { m = await make("GPU"); } catch { m = await make("CPU"); } out.push(m); }
+    if (building !== my) { out.forEach(m => m.close()); return; }
+    marks = out; lastVT = -1;
+    setStatus(source ? "判定中" : "準備OK：「カメラを使う」か「動画ファイル」を選んでください");
+    $("btnMeasure").disabled = !source;
+  } catch (e) { console.error(e); setStatus("判定モデルを準備できませんでした：" + (e.message || e), true); }
+}
+for (const id of ["numPoses", "model", "split", "conf"]) $(id).addEventListener("change", () => { stopMeasure(true); rebuild(); });
+
+// ---------- 映像 ----------
+async function listCams() {
+  try {
+    const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput"), sel = $("camSel"), cur = sel.value;
+    sel.textContent = "";
+    ds.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `カメラ ${i + 1}`; sel.append(o); });
+    if (cur && ds.some(d => d.deviceId === cur)) sel.value = cur;
+  } catch {}
+}
+async function startCam(deviceId) {
+  stopSource();
+  const v = deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } } : { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } };
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); }
+  catch (e) { if (e && e.name === "NotAllowedError") throw e; st = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+  video.srcObject = st; await video.play(); source = "camera"; $("mirror").checked = true;
+  await listCams();
+  const tr = st.getVideoTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
+  if (set.deviceId) $("camSel").value = set.deviceId;
+}
+function stopSource() {
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  if (video.src) { URL.revokeObjectURL(video.src); video.removeAttribute("src"); video.load(); }
+  source = null;
+}
+$("btnCam").addEventListener("click", async () => {
+  try {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error("このブラウザではカメラが使えません（https で開いてください）");
+    setStatus("カメラを起動しています…"); await startCam($("camSel").value || null);
+    setStatus(marks.length ? "判定中" : "カメラOK。判定モデルの準備を待っています…"); $("btnMeasure").disabled = !marks.length;
+  } catch (e) { console.error(e); setStatus(e && e.name === "NotAllowedError" ? "カメラが許可されていません。ブラウザの設定でカメラを許可してください。" : "カメラを開けませんでした：" + (e.message || e), true); }
+});
+$("camSel").addEventListener("change", () => { if (source === "camera") $("btnCam").click(); });
+$("btnFile").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const f = $("file").files[0]; if (!f) return;
+  stopSource(); video.src = URL.createObjectURL(f); $("mirror").checked = false;
+  try { await video.play(); source = "file"; setStatus("動画で判定中：" + f.name); $("btnMeasure").disabled = !marks.length; }
+  catch (e) { setStatus("動画を再生できませんでした：" + (e.message || e), true); }
+});
+
+// ---------- 判定 ----------
+const crops = [];
+function detect() {
+  const vw = video.videoWidth, vh = video.videoHeight, parts = marks.length;
+  ts = Math.max(ts + 1, performance.now());
+  const out = [];
+  for (let i = 0; i < parts; i++) {
+    const x0 = Math.floor(vw * i / parts), x1 = Math.floor(vw * (i + 1) / parts), cw = x1 - x0;
+    let src = video;
+    if (parts > 1) {
+      const c = crops[i] || (crops[i] = document.createElement("canvas"));
+      if (c.width !== cw || c.height !== vh) { c.width = cw; c.height = vh; }
+      c.getContext("2d").drawImage(video, x0, 0, cw, vh, 0, 0, cw, vh); src = c;
+    }
+    const res = marks[i].detectForVideo(src, ts);
+    for (const lm of res.landmarks || []) out.push(lm.map(p => ({ x: (x0 + p.x * cw) / vw, y: p.y, v: p.visibility ?? 1 })));
+  }
+  return out;
+}
+const vis = (p) => p && p.v >= 0.5;
+function summarize(lm) {
+  const ls = lm[11], rs = lm[12], lw = lm[15], rw = lm[16];
+  const shoulders = vis(ls) && vis(rs), wrists = vis(lw) && vis(rw);
+  return { lm, shoulders, wrists, lUp: shoulders && vis(lw) && lw.y < ls.y, rUp: shoulders && vis(rw) && rw.y < rs.y };
+}
+
+// ---------- 描画 ----------
+function fit() {
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  if (cv.width !== vw || cv.height !== vh) { cv.width = vw; cv.height = vh; $("view").style.aspectRatio = `${vw} / ${vh}`; }
+}
+const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24]];
+function draw() {
+  const W = cv.width, H = cv.height, mir = $("mirror").checked, X = (x) => (mir ? 1 - x : x) * W;
+  g.fillStyle = "#1d1a17"; g.fillRect(0, 0, W, H);
+  if (video.readyState >= 2) {
+    g.save(); if (mir) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(video, 0, 0, W, H); g.restore();
+    g.fillStyle = "rgba(29,26,23,.25)"; g.fillRect(0, 0, W, H);
+  }
+  const parts = marks.length;
+  if (parts > 1) { g.save(); g.setLineDash([16, 12]); g.lineWidth = 4; g.strokeStyle = "rgba(255,255,255,.7)"; for (let i = 1; i < parts; i++) { const x = X(i / parts); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } g.restore(); }
+  const u = Math.max(3, W / 320);
+  // 左から順に番号をつける
+  const order = people.map((p, i) => ({ p, x: p.lm[0] ? X(p.lm[0].x) : 0 })).sort((a, b) => a.x - b.x);
+  order.forEach(({ p }, k) => {
+    const col = COLORS[k % COLORS.length], L = p.lm;
+    g.lineCap = "round"; g.lineWidth = u * 2; g.strokeStyle = col;
+    for (const [a, b] of EDGES) if (vis(L[a]) && vis(L[b])) { g.beginPath(); g.moveTo(X(L[a].x), L[a].y * H); g.lineTo(X(L[b].x), L[b].y * H); g.stroke(); }
+    for (const i of [15, 16]) { const w = L[i]; g.beginPath(); g.arc(X(w.x), w.y * H, u * 3, 0, Math.PI * 2); g.fillStyle = vis(w) ? col : "rgba(255,255,255,.35)"; g.fill(); }
+    const n = L[0], tx = X(n.x), ty = Math.max(u * 10, n.y * H - u * 16);
+    const label = `${k + 1}${p.wrists ? "" : " 手首?"}${p.lUp || p.rUp ? " ✋" : ""}`;
+    g.font = `900 ${u * 9}px "Zen Maru Gothic", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.lineWidth = u * 2.5; g.strokeStyle = "rgba(0,0,0,.7)"; g.strokeText(label, tx, ty); g.fillStyle = col; g.fillText(label, tx, ty);
+  });
+  if (!source) { g.fillStyle = "#fff"; g.font = `900 ${W / 30}px "Zen Maru Gothic", sans-serif`; g.textAlign = "center"; g.fillText("「カメラを使う」か「動画ファイル」を選んでください", W / 2, H / 2); }
+  if (measure) { g.fillStyle = "rgba(255,122,69,.9)"; g.fillRect(0, 0, W * Math.min(1, (performance.now() - measure.t0) / (measure.dur * 1000)), u * 3); }
+}
+
+// ---------- 測定 ----------
+$("btnMeasure").addEventListener("click", () => {
+  if (measure) { stopMeasure(false); return; }
+  const N = Math.max(1, Number($("expect").value) || 10);
+  measure = { t0: performance.now(), dur: Number($("dur").value), N, frames: 0, detSum: 0, allFrames: 0, wristSum: 0, shSum: 0 };
+  $("btnMeasure").textContent = "■ 測定をやめる"; $("result").textContent = "";
+});
+function record() {
+  if (!measure) return;
+  const m = measure, n = people.length;
+  m.frames++; m.detSum += n; if (n >= m.N) m.allFrames++;
+  m.wristSum += Math.min(m.N, people.filter(p => p.wrists).length); m.shSum += Math.min(m.N, people.filter(p => p.shoulders).length);
+  const k = (performance.now() - m.t0) / (m.dur * 1000); $("prog").style.width = `${Math.min(100, k * 100)}%`;
+  if (k >= 1) stopMeasure(false, true);
+}
+function stopMeasure(silent, done) {
+  const m = measure; measure = null; $("btnMeasure").textContent = "▶ 測定スタート"; $("prog").style.width = "0";
+  if (!m || silent || !done || !m.frames) { if (m && !silent && !done) $("result").textContent = "測定を中止しました。"; return; }
+  const sec = (performance.now() - m.t0) / 1000;
+  const r = {
+    at: new Date().toLocaleString("ja-JP"), N: m.N, sec: Math.round(sec), fps: m.frames / sec, avgDet: m.detSum / m.frames,
+    allRate: m.allFrames / m.frames, wristRate: m.wristSum / (m.N * m.frames), shRate: m.shSum / (m.N * m.frames),
+    model: $("model").value, split: Number($("split").value), numPoses: Number($("numPoses").value), conf: Number($("conf").value),
+    src: source === "file" ? "動画" : "カメラ", res: `${video.videoWidth}×${video.videoHeight}`, ua: deviceName(), memo: $("memo").value.trim(),
+  };
+  const log = store.get(LOG_KEY, []); log.unshift(r); store.set(LOG_KEY, log.slice(0, 50));
+  showResult(r); renderHist();
+}
+const pct = (x) => `${Math.round(x * 100)}%`;
+function showResult(r) {
+  const okW = r.wristRate >= 0.9, okF = r.fps >= 15, box = $("result"); box.textContent = "";
+  const v = document.createElement("p"); v.className = "verdict " + (okW && okF ? "ok" : "ng");
+  v.textContent = okW && okF ? "◎ 目標クリア（この方式で実用できそう）" : "△ 目標に届かず（設定や配置を変えて再測定）"; box.append(v);
+  const t = document.createElement("table");
+  const rows = [["両手首の検出率", pct(r.wristRate), okW, "9割以上"], ["判定/秒", r.fps.toFixed(1), okF, "15以上"], ["平均の検出人数", `${r.avgDet.toFixed(1)} / ${r.N}人`], ["全員そろった時間", pct(r.allRate)], ["両肩の検出率", pct(r.shRate)]];
+  for (const [a, b, ok, goal] of rows) {
+    const tr = document.createElement("tr"), td1 = document.createElement("td"), td2 = document.createElement("td");
+    td1.textContent = a + (goal ? `（目標 ${goal}）` : ""); td2.className = "n" + (ok === undefined ? "" : ok ? " ok" : " ng"); td2.textContent = b;
+    tr.append(td1, td2); t.append(tr);
+  }
+  box.append(t);
+}
+function deviceName() { const u = navigator.userAgent; return /iPad|Macintosh.*Mobile/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "その他"; }
+const splitName = (s) => s === 1 ? "全体" : `${s}分割`;
+function renderHist() {
+  const t = $("hist"), log = store.get(LOG_KEY, []); t.textContent = "";
+  if (!log.length) { const tr = document.createElement("tr"), td = document.createElement("td"); td.textContent = "まだ測定していません"; tr.append(td); t.append(tr); return; }
+  const head = document.createElement("tr"); for (const h of ["日時・設定", "手首", "判定/秒"]) { const th = document.createElement("th"); th.textContent = h; head.append(th); } t.append(head);
+  for (const r of log) {
+    const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), c = document.createElement("td");
+    a.textContent = `${r.at}　${r.N}人・${r.ua}・${r.model}・${splitName(r.split)}${r.memo ? "・" + r.memo : ""}`;
+    b.className = "n " + (r.wristRate >= 0.9 ? "ok" : "ng"); b.textContent = pct(r.wristRate);
+    c.className = "n " + (r.fps >= 15 ? "ok" : "ng"); c.textContent = r.fps.toFixed(1);
+    tr.append(a, b, c); t.append(tr);
+  }
+}
+$("btnCopy").addEventListener("click", async () => {
+  const log = store.get(LOG_KEY, []);
+  const lines = ["日時\t人数\t端末\t映像\t解像度\tモデル\t方式\tnumPoses\t感度\t手首検出率\t肩検出率\t全員そろった時間\t平均検出人数\t判定/秒\tメモ",
+    ...log.map(r => [r.at, r.N, r.ua, r.src, r.res, r.model, splitName(r.split), r.numPoses, r.conf, pct(r.wristRate), pct(r.shRate), pct(r.allRate), r.avgDet.toFixed(1), r.fps.toFixed(1), r.memo || ""].join("\t"))];
+  try { await navigator.clipboard.writeText(lines.join("\n")); $("copyMsg").textContent = "コピーしました。表計算ソフトやチャットに貼り付けられます。"; }
+  catch { $("copyMsg").textContent = "コピーできませんでした。"; }
+});
+$("btnClear").addEventListener("click", () => { store.set(LOG_KEY, []); renderHist(); $("copyMsg").textContent = "記録を消しました。"; });
+
+// ---------- 毎フレーム ----------
+function frame() {
+  requestAnimationFrame(frame);
+  if (video.readyState >= 2 && video.videoWidth) {
+    fit();
+    if (marks.length && video.currentTime !== lastVT) {
+      lastVT = video.currentTime;
+      try { people = detect().map(summarize); } catch (e) { console.error(e); people = []; }
+      const t = performance.now(); fpsTimes.push(t); while (fpsTimes.length && t - fpsTimes[0] > 2000) fpsTimes.shift();
+      $("nPeople").textContent = people.length; $("nWrist").textContent = people.filter(p => p.wrists).length;
+      $("nFps").textContent = fpsTimes.length > 1 ? ((fpsTimes.length - 1) / ((t - fpsTimes[0]) / 1000)).toFixed(1) : "-";
+      record();
+    }
+  }
+  draw();
+}
+
+renderHist();
+requestAnimationFrame(frame);
+try { await loadVision(); await rebuild(); }
+catch (e) { console.error(e); setStatus("判定モデルを読み込めませんでした：" + (e.message || e), true); }
+}
+</script>
+</body></html>
