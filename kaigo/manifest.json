@@ -1,6 +1,6 @@
 {
-  "name": "すわって ピクト体操",
-  "short_name": "すわって体操",
+  "name": "みんなで すわって レク",
+  "short_name": "すわってレク",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

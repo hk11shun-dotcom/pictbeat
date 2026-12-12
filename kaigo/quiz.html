@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="すわってレク">
+<meta name="theme-color" content="#fff7e6">
+<title>なつかし 〇×クイズ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<script src="../cal.js"></script>
+<script src="voice.js"></script>
+<style>
+/* 介護レク向け 〇×クイズ。旗あげと同じ明るい色・大きな文字。ゲーム画面はテレビに映すことを考えて画面いっぱい */
+:root {
+  --k-bg: #fff7e6; --k-ink: #2b2118; --k-muted: #6b5a48; --k-card: #ffffff; --k-line: #f0d9b5;
+  --k-accent: #ff7a45; --k-accent-dark: #c4501f; --k-red: #e0303f; --k-red-dark: #9e1b28; --k-blue: #2f7fd8; --k-blue-dark: #1b4f8f;
+  --k-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--k-bg); color: var(--k-ink); }
+[hidden] { display: none !important; }
+body { font-family: var(--k-font); font-weight: 700; font-size: 20px; line-height: 1.6;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 4px solid var(--k-accent); outline-offset: 3px; }
+.home { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.left, .right { display: flex; flex-direction: column; gap: 16px; }
+.back { align-self: flex-start; color: var(--k-ink); font-size: 1rem; text-decoration: none; border: 2px solid var(--k-line); background: var(--k-card); border-radius: 12px; padding: 6px 14px; }
+.home h1 { margin: 0; text-align: center; font-weight: 900; font-size: clamp(1.9rem, 9.6vw, 3.2rem); line-height: 1.15; }
+.home h1 small { display: block; font-size: .45em; color: var(--k-muted); letter-spacing: .1em; }
+.home h1 .r { color: var(--k-red); }
+#homeArt { width: 100%; aspect-ratio: 2 / 1; display: block; }
+.lead { margin: 0; font-size: 1.2rem; text-align: center; text-wrap: balance; }
+.big { width: 100%; border-radius: 24px; padding: 18px 12px; font-size: clamp(1.25rem, 6.2vw, 1.6rem); font-weight: 900; border: 3px solid var(--k-ink); background: var(--k-card); color: var(--k-ink); box-shadow: 0 6px 0 var(--k-ink); }
+.big.primary { background: var(--k-blue); color: #fff; border-color: var(--k-blue-dark); box-shadow: 0 6px 0 var(--k-blue-dark); }
+.big:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--k-ink); }
+.pick { display: flex; flex-direction: column; gap: 6px; }
+.pick > span { font-size: 1.05rem; }
+.chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; }
+.chip { border-radius: 16px; padding: 10px 6px; font-size: 1.1rem; font-weight: 900; border: 3px solid var(--k-line); background: var(--k-card); color: var(--k-ink); line-height: 1.25; }
+.chip small { display: block; font-size: .7rem; font-weight: 700; color: var(--k-muted); }
+.chip[aria-pressed="true"] { border-color: var(--k-blue); background: #e2eefc; }
+.status { margin: 0; text-align: center; font-size: 1rem; color: var(--k-muted); min-height: 1.6em; }
+.status.err { color: #c0293b; }
+details { background: var(--k-card); border: 2px solid var(--k-line); border-radius: 18px; padding: 12px 16px; }
+summary { cursor: pointer; font-size: 1.1rem; }
+details li, details p { font-size: 1rem; font-weight: 500; color: var(--k-muted); }
+details ul { padding-left: 1.2em; margin: 8px 0; }
+.opt { display: flex; align-items: center; gap: 12px; margin: 10px 0; font-size: 1.05rem; }
+.opt input { width: 26px; height: 26px; accent-color: var(--k-blue); }
+@media (orientation: landscape) and (min-width: 700px) {
+  .home { max-width: 960px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
+}
+/* ゲーム画面 */
+.playwrap { position: fixed; inset: 0; background: #1d1a17; }
+.stage { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ctl { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: flex; gap: 8px; }
+.ctl button { border-radius: 14px; padding: 10px 18px; font-size: 1.05rem; font-weight: 900; border: 2px solid rgba(255,255,255,.8); background: rgba(43,33,24,.7); color: #fff; min-height: 48px; }
+.ctl button.go { background: var(--k-blue); border-color: #fff; }
+.result { position: absolute; inset: 0; z-index: 4; overflow-y: auto; background: rgba(255,247,230,.97); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; padding: 24px 20px; text-align: center; }
+.result h2 { margin: 0; font-size: clamp(2.2rem, 9vw, 3.4rem); font-weight: 900; color: var(--k-red); line-height: 1.2; }
+.result canvas.maru { width: min(40vw, 180px); height: auto; aspect-ratio: 1; }
+.result .count { font-size: 1.7rem; font-weight: 900; }
+.result .msg { font-size: 1.25rem; margin: 0; text-wrap: balance; }
+.result .btns { display: flex; flex-direction: column; gap: 14px; width: min(100%, 480px); margin-top: 6px; }
+.result .pc-burn { width: min(100%, 480px); background: #fff; border: 2px solid var(--k-line); color: var(--k-ink); }
+.result .pc-burn b { color: var(--k-accent-dark); font-size: 1.4rem; }
+.result .pc-burn small { color: var(--k-muted); }
+@media (prefers-reduced-motion: reduce) { .big:active { transform: none; } }
+</style>
+</head><body>
+
+<section class="home" id="home">
+  <div class="left">
+    <a class="back" href="index.html">← メニュー</a>
+    <h1><small>みんなで すわって</small>なつかし <span style="color:var(--k-red)">〇</span><span style="color:var(--k-blue)">×</span>クイズ</h1>
+    <canvas id="homeArt" width="720" height="360" aria-label="まるのポーズと ばつのポーズの ピクトさん"></canvas>
+    <p class="lead"><b style="color:var(--k-red)">〇</b>は 頭の上で 両手で わっか、<br><b style="color:var(--k-blue)">×</b>は 胸の前で うでを クロス！</p>
+  </div>
+  <div class="right">
+    <div class="pick" role="group" aria-label="もんだいの数"><span>もんだいの数</span><div class="chips" id="lens"></div></div>
+    <div class="pick" role="group" aria-label="こたえる時間"><span>こたえる時間</span><div class="chips" id="times"></div></div>
+    <div class="pick" role="group" aria-label="あそびかた"><span>あそびかた</span><div class="chips" id="modes"></div></div>
+    <button class="big primary" id="btnCam" type="button">📷 カメラで はじめる</button>
+    <button class="big" id="btnDemo" type="button">👀 おためし（カメラなし）</button>
+    <p class="status" id="status">じゅんびちゅう…</p>
+    <details>
+      <summary>⚙️ せってい</summary>
+      <label class="opt"><input type="checkbox" id="optVoice" checked> こえで もんだいを よむ</label>
+    </details>
+    <details>
+      <summary>📖 つかいかた（スタッフの方へ）</summary>
+      <ul>
+        <li>テレビにつないだPCやiPad、またはiPhoneを、座った方の上半身と頭の上まで映るように置きます。</li>
+        <li>もんだいを読みあげたあと、こたえる時間になります。〇は両手を頭の上に（わっかが作れなくても、両手が上がっていれば〇）、×は胸の前で腕を交差（手首どうしが近ければ×）です。</li>
+        <li>「みんなで」は最大6人まで同時に判定し、〇と×の人数が画面に出ます。正解した人数がチームのゲージにたまります。</li>
+        <li>もんだいは昔のくらし・季節の行事など。今の季節の問題が多めに出ます。答えあわせのあとに、思い出話のきっかけになる ひとこと解説が出ます。</li>
+        <li>職員の操作は「はじめる」「おわる」だけです。答えあわせの画面で「とめる」を押すと、お話しする時間をとれます。</li>
+        <li>映像は端末の中だけで処理し、保存も送信もしません。</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<section class="playwrap" id="play" hidden>
+  <div class="stage" id="stage">
+    <canvas id="game" aria-label="ゲーム画面"></canvas>
+    <div class="ctl"><button class="go" id="btnStart" type="button" hidden>はじめる</button><button id="btnHold" type="button" hidden>とめる</button><button id="btnQuit" type="button">おわる</button></div>
+    <div class="result" id="result" hidden></div>
+  </div>
+</section>
+
+<script type="module">
+{
+// =====================================================================
+// なつかし 〇×クイズ
+//  もんだいを読む → こたえる時間に 〇（両手を頭の上）か ×（胸の前でクロス）のポーズ → 答えあわせと ひとこと解説
+//  判定はとても甘い：〇は両手首が肩より上、×は胸の高さで手首どうしが近い（交差）。こたえる時間の終わりぎわ0.6秒で、いちばん多く正解できた瞬間を採用
+// =====================================================================
+const ASSET = "../";
+const FAST = /[?&]fast/.test(location.search) ? 0.4 : 1;
+const LENS = [{ n: 5, name: "5もん", note: "やく3分" }, { n: 10, name: "10もん", note: "やく6分" }];
+const TIMES = [{ id: 12, name: "ゆっくり", note: "12びょう" }, { id: 8, name: "ふつう", note: "8びょう" }];
+const MODES = [{ id: "solo", name: "ひとり", note: "1人で" }, { id: "team", name: "みんなで", note: "最大6人" }];
+const MAXP = 6;
+const C = { ink: "#2b2118", cream: "#fff7e6", card: "#ffffff", line: "#f0d9b5", accent: "#ff7a45", red: "#e0303f", blue: "#2f7fd8", green: "#24a866", yellow: "#ffc93c", muted: "#6b5a48", pink: "#ff6f91" };
+const FONT = (px, w = 900) => `${w} ${px}px "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif`;
+const $ = (id) => document.getElementById(id);
+const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+// ---------- 設定 ----------
+const cfg = { len: store.get("quiz.len", 5), time: store.get("quiz.time", 12), mode: store.get("quiz.mode", "solo") };
+if (!LENS.some(l => l.n === cfg.len)) cfg.len = 5;
+if (!TIMES.some(l => l.id === cfg.time)) cfg.time = 12;
+if (!MODES.some(m => m.id === cfg.mode)) cfg.mode = "solo";
+function chips(boxId, items, key, val) {
+  const box = $(boxId); box.textContent = "";
+  for (const it of items) {
+    const v = it[val], b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(cfg[key] === v));
+    b.append(it.name); const s = document.createElement("small"); s.textContent = it.note; b.append(s);
+    b.addEventListener("click", () => { cfg[key] = v; store.set("quiz." + key, v); renderChips(); });
+    box.append(b);
+  }
+}
+function renderChips() { chips("lens", LENS, "len", "n"); chips("times", TIMES, "time", "id"); chips("modes", MODES, "mode", "id"); }
+$("optVoice").checked = store.get("quiz.voice", true);
+$("optVoice").addEventListener("change", () => store.set("quiz.voice", $("optVoice").checked));
+function setStatus(t, err = false) { $("status").textContent = t; $("status").classList.toggle("err", err); }
+
+// ---------- もんだい ----------
+let QUIZ = [];
+const SEASON = (() => { const m = new Date().getMonth() + 1; return m >= 3 && m <= 5 ? "spring" : m >= 6 && m <= 8 ? "summer" : m >= 9 && m <= 11 ? "autumn" : "winter"; })();
+const SEASON_NAME = { spring: "春", summer: "夏", autumn: "秋", winter: "冬", all: "むかし" };
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// いまの季節を6割、のこりは いつでもの問題。最近 出た問題は あとまわし
+function pickQuestions(n) {
+  const recent = new Set(store.get("quiz.recent", []));
+  const pool = (s) => { const a = shuffle(QUIZ.filter(q => q.s === s)); return [...a.filter(q => !recent.has(q.id)), ...a.filter(q => recent.has(q.id))]; };
+  const sea = pool(SEASON), all = pool("all"), out = [];
+  const ns = Math.min(sea.length, Math.ceil(n * 0.6));
+  out.push(...sea.slice(0, ns), ...all.slice(0, n - ns));
+  if (out.length < n) out.push(...sea.slice(ns, ns + n - out.length));
+  // 〇ばかり・×ばかりに ならないように：× を最低1問
+  if (!out.some(q => !q.a)) { const x = [...all, ...sea].find(q => !q.a && !out.includes(q)); if (x) out[out.length - 1] = x; }
+  shuffle(out);
+  store.set("quiz.recent", [...out.map(q => q.id), ...recent].slice(0, 30));
+  return out;
+}
+
+// ---------- ピクトさん ----------
+//  角度は度。0 = 画面の右、90 = 上。L = 画面の左側の腕
+const POSE = { rest: { LUA: -105, LFA: -85, RUA: -75, RFA: -95 }, maru: { LUA: 120, LFA: 63, RUA: 60, RFA: 117 }, batsu: { LUA: -125, LFA: 45, RUA: -55, RFA: 135 } };
+function pictoPoints(pose) {
+  const dir = (deg, len, f) => ({ x: f.x + Math.cos(deg * Math.PI / 180) * len, y: f.y - Math.sin(deg * Math.PI / 180) * len });
+  const sh = { x: 0, y: 0.08 }, LE = dir(pose.LUA, 0.5, sh), LW = dir(pose.LFA, 0.46, LE), RE = dir(pose.RUA, 0.5, sh), RW = dir(pose.RFA, 0.46, RE);
+  return { neck: { x: 0, y: 0 }, sh, LE, LW, RE, RW, head: { x: 0, y: -0.3 }, hip: { x: 0, y: 1 }, lh: { x: -0.08, y: 1 }, rh: { x: 0.08, y: 1 }, LK: { x: -0.4, y: 1.12 }, RK: { x: 0.4, y: 1.12 }, LA: { x: -0.4, y: 1.72 }, RA: { x: 0.4, y: 1.72 } };
+}
+// bg：腕のふちどりの色（× のとき 腕が体に重なっても見えるように）
+function drawPicto(c, pose, box, color, bg = C.card) {
+  const P = pictoPoints(pose), fit = { minX: -1.1, maxX: 1.1, minY: -1.25, maxY: 1.8 };
+  const s = Math.min(box.w / (fit.maxX - fit.minX), box.h / (fit.maxY - fit.minY));
+  const ox = box.x + box.w / 2, oy = box.y + box.h / 2 - (fit.minY + fit.maxY) / 2 * s, T = (p) => ({ x: ox + p.x * s, y: oy + p.y * s });
+  c.save(); c.fillStyle = "rgba(160,130,100,.3)";   // いす
+  const b0 = T({ x: -0.42, y: 0.15 }), b1 = T({ x: 0.42, y: 1.1 }); c.fillRect(b0.x, b0.y, b1.x - b0.x, b1.y - b0.y); c.restore();
+  c.save(); c.strokeStyle = color; c.fillStyle = color; c.lineCap = "round"; c.lineJoin = "round";
+  const poly = (...ps) => { c.beginPath(); ps.map(T).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); };
+  c.lineWidth = s * 0.33; poly(P.neck, P.hip); c.lineWidth = s * 0.22;
+  poly(P.lh, P.LK, P.LA); poly(P.rh, P.RK, P.RA);
+  const h = T(P.head); c.beginPath(); c.arc(h.x, h.y, 0.21 * s, 0, Math.PI * 2); c.fill();
+  for (const arm of [[P.sh, P.LE, P.LW], [P.sh, P.RE, P.RW]]) { c.strokeStyle = bg; c.lineWidth = s * 0.32; poly(...arm); c.strokeStyle = color; c.lineWidth = s * 0.22; poly(...arm); }
+  c.restore();
+}
+function text(c, str, x, y, px, fill, o = {}) {
+  c.save(); c.font = FONT(px, o.weight || 900); c.textAlign = o.align || "center"; c.textBaseline = "middle";
+  if (o.maxW) { const w = c.measureText(str).width; if (w > o.maxW) { px *= o.maxW / w; c.font = FONT(px, o.weight || 900); } }
+  if (o.stroke !== false) { c.lineJoin = "round"; c.lineWidth = o.lw || Math.max(6, px * 0.16); c.strokeStyle = o.stroke || "#ffffff"; c.strokeText(str, x, y); }
+  c.fillStyle = fill; c.fillText(str, x, y); c.restore();
+}
+// 文を ことばの区切り（スペース）で折りかえす。入りきらなければ文字を小さく
+function wrap(c, str, maxW, maxH, px, weight = 900) {
+  const toks = str.replace(/([、。！？])/g, "$1 ").split(/\s+/).filter(Boolean);
+  for (; px > 16; px -= 2) {
+    c.font = FONT(px, weight); const lines = []; let cur = "";
+    for (const t of toks) {
+      const cand = cur ? cur + (/[、。！？]$/.test(cur) ? "" : " ") + t : t;
+      if (c.measureText(cand).width <= maxW) { cur = cand; continue; }
+      if (cur) lines.push(cur);
+      cur = t; while (c.measureText(cur).width > maxW) { let k = cur.length; while (k > 1 && c.measureText(cur.slice(0, k)).width > maxW) k--; lines.push(cur.slice(0, k)); cur = cur.slice(k); }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length * px * 1.3 <= maxH) return { lines, px };
+  }
+  return { lines: [str], px };
+}
+function drawWrapped(c, str, x, y, w, h, px, fill, weight = 900) {
+  const r = wrap(c, str, w, h, px, weight), lh = r.px * 1.3, y0 = y + h / 2 - (r.lines.length - 1) * lh / 2;
+  c.save(); c.font = FONT(r.px, weight); c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = fill;
+  r.lines.forEach((l, i) => c.fillText(l, x + w / 2, y0 + i * lh)); c.restore();
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function mark(c, kind, x, y, r, col, lw) {
+  c.save(); c.lineCap = "round"; c.lineWidth = lw || r * 0.3; c.strokeStyle = col || (kind === "maru" ? C.red : C.blue); c.beginPath();
+  if (kind === "maru") c.arc(x, y, r, 0, Math.PI * 2); else { const k = r * 0.85; c.moveTo(x - k, y - k); c.lineTo(x + k, y + k); c.moveTo(x + k, y - k); c.lineTo(x - k, y + k); }
+  c.stroke(); c.restore();
+}
+
+// ---------- ホームの絵 ----------
+const hg = $("homeArt").getContext("2d");
+function drawHome(now) {
+  if ($("home").hidden) return;
+  const t = reduce ? 0 : now / 1000, bob = (k) => reduce ? 0 : Math.sin(t * 3 + k) * 6;
+  hg.clearRect(0, 0, 720, 360);
+  drawPicto(hg, POSE.maru, { x: 40, y: 30 + bob(0), w: 280, h: 330 }, C.ink, "#fff7e6");
+  drawPicto(hg, POSE.batsu, { x: 400, y: 30 + bob(1.5), w: 280, h: 330 }, C.ink, "#fff7e6");
+  mark(hg, "maru", 290, 70, 44, C.red, 16); mark(hg, "batsu", 660, 70, 44, C.blue, 16);
+  if (!reduce) requestAnimationFrame(drawHome);
+}
+
+// ---------- 音と声 ----------
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+let actx = null, master = null;
+function ensureAudio() {
+  if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); window.kVoice?.load(actx, ["intro_quiz", "think", "ans_maru", "ans_batsu", ...Array.from({ length: 10 }, (_, i) => "mon" + (i + 1))]); const lim = actx.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 10; master = actx.createGain(); master.gain.value = 0.9; master.connect(lim).connect(actx.destination); }
+  if (actx.state !== "running") actx.resume();
+  const b = actx.createBufferSource(); b.buffer = actx.createBuffer(1, 1, 22050); b.connect(actx.destination); b.start();
+}
+function tone(f, dur, peak = 0.25, type = "sine", delay = 0, to = null) {
+  if (!actx) return; const t = actx.currentTime + 0.01 + delay, o = actx.createOscillator(), v = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(peak, t + 0.015); v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(v).connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+function noise(dur, peak, delay = 0, f = 1200) {
+  if (!actx) return; const t = actx.currentTime + 0.01 + delay, n = Math.floor(actx.sampleRate * dur), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+  const s = actx.createBufferSource(), bp = actx.createBiquadFilter(), v = actx.createGain(); s.buffer = buf; bp.type = "bandpass"; bp.frequency.value = f; v.gain.value = peak;
+  s.connect(bp).connect(v).connect(master); s.start(t);
+}
+const SFX = {
+  q() { [660, 880].forEach((f, i) => tone(f, 0.25, 0.2, "triangle", i * 0.12)); },                     // ピンポン（出題）
+  drum(len) { for (let i = 0, n = Math.floor(len / 0.045); i < n; i++) noise(0.06, 0.25 + 0.35 * i / n, i * 0.045, 220); },
+  ok() { [784, 988, 1319].forEach((f, i) => tone(f, 0.35, 0.22, "triangle", i * 0.08)); for (let i = 0; i < 14; i++) noise(0.05, 0.3, Math.random() * 0.8, 1300); },
+  oops() { tone(520, 0.25, 0.22, "sine", 0, 320); tone(700, 0.3, 0.18, "triangle", 0.28, 950); },
+  full() { [[523, 0], [659, .12], [784, .24], [1047, .36], [1319, .5]].forEach(([f, d]) => tone(f, 0.4, 0.22, "triangle", d)); for (let i = 0; i < 6; i++) { noise(0.5, 0.5, 0.6 + i * 0.25, 400); } },
+  fanfare() { [[523, 0], [659, .15], [784, .3], [1047, .45], [784, .75], [1047, .9]].forEach(([f, d]) => tone(f, d === .9 ? 1 : .3, 0.24, "triangle", d)); for (let i = 0; i < 50; i++) noise(0.06, 0.3, Math.random() * 2.2, 1200); },
+};
+// 声（音声ファイルを Web Audio で鳴らす。voice.js）。iPhoneのSafariでは speechSynthesis で話すとカメラが止まるので使わない
+function say(ids) { if (!$("optVoice").checked || !actx || !window.kVoice) return 0; return kVoice.play(actx, master, ids); }
+
+// ---------- 画面の配置 ----------
+const cv = $("game"), g = cv.getContext("2d");
+let W = 720, H = 1280, LAND = false, PANEL, CAM;
+function layout() {
+  const r = $("stage").getBoundingClientRect(); if (!r.width || !r.height) return;
+  const k = 720 / Math.min(r.width, r.height); W = Math.round(r.width * k); H = Math.round(r.height * k); LAND = W > H; cv.width = W; cv.height = H;
+  if (LAND) { const pw = Math.round(Math.min(W * 0.46, 700)); PANEL = { x: 0, y: 0, w: pw, h: H }; CAM = { x: pw, y: 0, w: W - pw, h: H }; }
+  else { const ph = Math.round(H * 0.5); PANEL = { x: 0, y: 0, w: W, h: ph }; CAM = { x: 0, y: ph, w: W, h: H - ph }; }
+}
+window.addEventListener("resize", () => { if (!$("play").hidden) layout(); });
+
+// ---------- カメラと姿勢推定（複数人） ----------
+const video = document.createElement("video");
+video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute("playsinline", "");
+Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none" });
+document.body.appendChild(video);
+// カメラが止まったときの立て直し：一時停止なら再生し直す。カメラが切れた・1.5秒以上ミュートのままなら開き直す
+let mutedSince = null, reopening = false;
+function keepCam() {
+  if (mode !== "camera" || !video.srcObject || reopening) return;
+  if (video.paused) video.play().catch(() => {});
+  const tr = video.srcObject.getVideoTracks()[0], tn = performance.now();
+  if (tr && tr.muted) { if (mutedSince == null) mutedSince = tn; } else mutedSince = null;
+  if ((tr && tr.readyState === "ended") || (mutedSince != null && tn - mutedSince > 1500)) reopenCam();
+}
+async function reopenCam() {
+  reopening = true;
+  try { video.srcObject?.getTracks().forEach(t => t.stop()); video.srcObject = await openCamera(); await video.play(); } catch (e) { console.error(e); }
+  mutedSince = null; reopening = false;
+}
+video.addEventListener("pause", () => { if (mode === "camera" && video.srcObject) video.play().catch(() => {}); });
+let vision = null, fileset = null, modelBuf = null, landmarker = null, lmPoses = 0, lastVT = -1, tsLast = 0;
+async function ensureLandmarker(n) {
+  if (landmarker && lmPoses === n) return;
+  if (landmarker) { try { landmarker.close(); } catch {} landmarker = null; }
+  const make = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: n });
+  try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+  lmPoses = n; lastVT = -1;
+  // 最初の1回の判定は準備（GPUの初期化）で1〜3秒かかるので、ゲームが始まる前にここで済ませておく
+  { const wc = document.createElement("canvas"); wc.width = wc.height = 256; wc.getContext("2d").fillRect(0, 0, 256, 256); tsLast = Math.max(tsLast + 1, performance.now()); try { landmarker.detectForVideo(wc, tsLast); } catch {} }
+}
+function camFit() { const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(CAM.w / vw, CAM.h / vh), dw = vw * s, dh = vh * s; return { dx: CAM.x + (CAM.w - dw) / 2, dy: CAM.y + (CAM.h - dh) / 2, dw, dh }; }
+function toPerson(lm) {
+  const f = camFit(), P = (i) => { const p = lm[i]; if (!p || (p.visibility ?? 1) < 0.35) return null; return { x: f.dx + (1 - p.x) * f.dw, y: f.dy + p.y * f.dh }; };
+  return person({ nose: P(0), RS: P(12), LS: P(11), RE: P(14), LE: P(13), RW: P(16), LW: P(15) });
+}
+// ポーズの見分け（とても甘い）
+//  〇：両手首が肩より上（手首が見えなければ ひじが肩より上）
+//  ×：両手首が胸の高さにあって、手首どうしが近い・交差している（鏡写しなので 本人の右手首 RW はふだん画面の右。交差すると左へ）
+function person(J) {
+  if (!J.RS || !J.LS || !J.nose) return null;
+  const sw = Math.max(24, Math.hypot(J.RS.x - J.LS.x, J.RS.y - J.LS.y)), shY = (J.RS.y + J.LS.y) / 2, cx = (J.RS.x + J.LS.x) / 2;
+  const up = (w, e) => w ? w.y < shY - 0.2 * sw : !!e && e.y < shY - 0.1 * sw;
+  let ans = null;
+  if (up(J.RW, J.RE) && up(J.LW, J.LE)) ans = "maru";
+  else if (J.RW && J.LW) {
+    const chest = (w) => w.y > shY - 0.6 * sw && w.y < shY + 1.5 * sw;
+    const mid = (J.RW.x + J.LW.x) / 2;
+    if (chest(J.RW) && chest(J.LW) && J.RW.x < J.LW.x + 0.35 * sw && Math.abs(mid - cx) < 1.0 * sw) ans = "batsu";
+  }
+  return { J, sw, x: cx, y: shY, ans };
+}
+
+// ---------- デモ：自動プレイヤー（ときどき まちがえる・おくれる） ----------
+function demoPeople(G, tn) {
+  const n = cfg.mode === "solo" ? 1 : 3, out = [];
+  for (let i = 0; i < n; i++) {
+    const bot = G.bots[i] || (G.bots[i] = { pose: "rest", k: { ...POSE.rest } });
+    if (G.q && G.phase === "ask" && bot.qn !== G.qn) {   // もんだいごとに、こたえる早さと まちがいを決める
+      bot.qn = G.qn; bot.delay = (G.askLen || 3) + (0.6 + Math.random() * 2.5 + i * 0.5) * FAST;
+      const right = Math.random() < 0.75; bot.target = (right === G.q.a) ? "maru" : "batsu";
+    }
+    if (G.phase === "ask" && tn - G.phaseT0 > (bot.delay || 2)) bot.pose = bot.target;
+    if (G.phase === "next" || G.phase === "intro" || G.phase === "ready") bot.pose = "rest";
+    const T0 = POSE[bot.pose]; for (const key in bot.k) bot.k[key] += (T0[key] - bot.k[key]) * 0.15;
+    const cx = CAM.x + CAM.w * (n === 1 ? 0.5 : (i + 0.5) / n), s = Math.min(CAM.w / (n * 1.6), CAM.h / 3.2), cy = CAM.y + CAM.h * 0.42;
+    const P = pictoPoints(bot.k), T = (p) => ({ x: cx + p.x * s, y: cy + p.y * s });
+    out.push(person({ nose: T(P.head), RS: T({ x: 0.17, y: 0.08 }), LS: T({ x: -0.17, y: 0.08 }), RE: T(P.RE), LE: T(P.LE), RW: T(P.RW), LW: T(P.LW) }));
+  }
+  return out.filter(Boolean);
+}
+
+// ---------- ゲームの進行 ----------
+//  ready（人が映るのを待つ）→ intro（あそびかた）→ ask（もんだいを読む＋こたえる時間）→ drum（せいかいは…）→ reveal（答えと解説）→ next → … → end
+const now = () => performance.now() / 1000;
+let game = null, mode = null, people = [], rafOn = false, wakeLock = null;
+const T_INTRO = 6 * FAST, T_DRUM = 1.3 * FAST, T_NEXT = 1.2 * FAST;
+function newGame(m) {
+  mode = m; ensureAudio();
+  const qs = pickQuestions(cfg.len);
+  window.kVoice?.load(actx, qs.flatMap(q => ["q_" + q.id, "e_" + q.id]));
+  game = { phase: "ready", phaseT0: now(), qs, q: null, qn: 0, total: qs.length, hist: [], bots: [], gauge: 0, goal: 1, full: 0, fx: [], start: null, readyOk: null, maxSeen: 0, hold: false };
+  $("home").hidden = true; $("play").hidden = false; $("result").hidden = true; $("btnStart").hidden = false; $("btnHold").hidden = true;
+  layout();
+  try { navigator.wakeLock?.request("screen").then(l => { wakeLock = l; }).catch(() => {}); } catch {}
+  if (!rafOn) { rafOn = true; requestAnimationFrame(frame); }
+}
+function setPhase(G, p) { G.phase = p; G.phaseT0 = now(); }
+function begin(G) {
+  if (G.phase !== "ready") return;
+  $("btnStart").hidden = true;
+  const n = Math.max(1, Math.min(MAXP, G.maxSeen || people.length || 1));
+  G.players = n; G.goal = Math.max(1, Math.round(G.total * n * 0.7));   // 7割せいかいで ゲージ満タン
+  G.start = now(); setPhase(G, "intro");
+  G.introLen = Math.max(T_INTRO, say(["intro_quiz"]) + 0.8);
+}
+function nextQ(G) {
+  if (G.qn >= G.total) { finish(G); return; }
+  G.q = G.qs[G.qn]; G.qn++; G.best = null; G.allSince = null; G.hold = false;
+  setPhase(G, "ask"); SFX.q();
+  const ids = ["mon" + G.qn, "q_" + G.q.id]; if (G.qn <= 2) ids.push("think");
+  const vd = say(ids);
+  G.askLen = (vd ? vd + 0.4 : 3 * FAST);          // 読みおわるまで（ここまでも ポーズは見ている）
+  G.ansLen = cfg.time * FAST;                      // 読みおわってからの こたえる時間
+}
+// こたえる時間の終わりぎわ：いちばん多く正解できた瞬間を記録
+function sample(G) {
+  const right = G.q.a ? "maru" : "batsu";
+  const marks = people.map(p => ({ x: p.x, y: p.J.nose.y, sw: p.sw, ans: p.ans, ok: p.ans === right }));
+  const ok = marks.filter(m => m.ok).length;
+  if (!G.best || ok > G.best.ok || (ok === G.best.ok && marks.length > G.best.marks.length)) G.best = { ok, marks };
+}
+function toDrum(G) { setPhase(G, "drum"); window.kVoice?.stop(); SFX.drum(T_DRUM); }
+function reveal(G) {
+  const b = G.best || { ok: 0, marks: [] }, n = b.marks.length, ok = b.ok;
+  G.gauge += ok; G.hist.push({ ok, n }); G.res = b;
+  G.resGood = n > 0 && ok >= Math.ceil(n / 2);
+  setPhase(G, "reveal"); $("btnHold").hidden = false; $("btnHold").textContent = "とめる";
+  if (G.resGood) SFX.ok(); else SFX.oops();
+  const vd = say([G.q.a ? "ans_maru" : "ans_batsu", "e_" + G.q.id]);
+  G.revLen = Math.max(4 * FAST, vd + 1.6 * FAST);
+  for (const m of b.marks) G.fx.push({ kind: m.ok ? "ok" : "ng", t: now(), x: m.x, y: m.y - m.sw * 1.1, sw: m.sw });
+  if (G.gauge >= G.goal * (G.full + 1)) { G.full++; G.fx.push({ kind: "fireworks", t: now() + 0.6 }); setTimeout(() => { if (game === G) SFX.full(); }, 600); }
+}
+function finish(G) {
+  setPhase(G, "end"); $("btnHold").hidden = true; try { wakeLock?.release(); } catch {}
+  SFX.fanfare();
+  const ok = G.hist.reduce((s, h) => s + h.ok, 0), tries = G.hist.reduce((s, h) => s + Math.max(1, h.n), 0), sec = now() - (G.start || now());
+  const p = $("result"); p.textContent = "";
+  const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s != null) e.textContent = s; return e; };
+  let msg = G.players > 1 ? "みんなで 楽しく こたえられました！" : "からだを うごかして こたえられました！";
+  if (G.full) msg = `ゲージ まんたん ${G.full}かい！ すばらしい チームワーク！`;
+  say(["good_end", "otsukare"]);
+  p.append(el("h2", null, "よくできました！"));
+  const hc = el("canvas", "maru"); hc.width = hc.height = 240; drawMaru(hc.getContext("2d"), 240); p.append(hc);
+  p.append(el("div", "count", `⭕ せいかい ${ok} / ${tries}`));
+  p.append(el("p", "msg", msg));
+  if (window.pictCal) p.append(pictCal.record("quiz", sec, { demo: mode === "demo" }));
+  const bx = el("div", "btns"), a = el("button", "big primary", "もういちど"), h = el("button", "big", "おわる");
+  a.type = h.type = "button"; a.addEventListener("click", () => { ensureAudio(); newGame(mode); }); h.addEventListener("click", goHome);
+  bx.append(a, h); p.append(bx);
+  setTimeout(() => { if (game === G) p.hidden = false; }, 1500);
+}
+function drawMaru(c, S) {
+  const cx = S / 2, cy = S / 2;
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; c.fillStyle = i % 2 ? "#ff9fb8" : C.pink; c.beginPath(); c.ellipse(cx + Math.cos(a) * S * .36, cy + Math.sin(a) * S * .36, S * .12, S * .08, a, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = C.red; c.lineWidth = S * .04; c.lineCap = "round"; c.beginPath();
+  for (let k = 0; k <= 2.6 * Math.PI * 2; k += 0.05) { const r = S * (.08 + .2 * k / (2.6 * Math.PI * 2)), x = cx + Math.cos(k - 1.2) * r, y = cy + Math.sin(k - 1.2) * r; k ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.stroke();
+}
+function goHome() { game = null; window.kVoice?.stop(); try { wakeLock?.release(); } catch {} $("play").hidden = true; $("home").hidden = false; requestAnimationFrame(drawHome); }
+
+// ---------- 毎フレーム ----------
+function frame() {
+  if (!game) { rafOn = false; return; }
+  requestAnimationFrame(frame);
+  const G = game, tn = now(), el = tn - G.phaseT0;
+  g.fillStyle = "#1d1a17"; g.fillRect(0, 0, W, H);
+  if (mode === "camera") keepCam();
+  if (mode === "camera" && video.readyState >= 2 && video.videoWidth) {
+    const f = camFit();
+    g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); g.translate(f.dx + f.dw, f.dy); g.scale(-1, 1); g.drawImage(video, 0, 0, f.dw, f.dh); g.restore();
+    g.fillStyle = "rgba(29,26,23,.15)"; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
+    if (landmarker && video.currentTime !== lastVT) {
+      lastVT = video.currentTime; tsLast = Math.max(tsLast + 1, performance.now());
+      const res = landmarker.detectForVideo(video, tsLast);
+      people = (res.landmarks || []).map(toPerson).filter(Boolean);
+    }
+  } else if (mode === "demo") {
+    const grd = g.createLinearGradient(0, CAM.y, 0, CAM.y + CAM.h); grd.addColorStop(0, "#3b3229"); grd.addColorStop(1, "#5a4a3a");
+    g.fillStyle = grd; g.fillRect(CAM.x, CAM.y, CAM.w, CAM.h);
+    text(g, "おためし（自動）", CAM.x + 18, CAM.y + 28, 24, "rgba(255,255,255,.6)", { align: "left", stroke: false, weight: 700 });
+    people = demoPeople(G, tn);
+  }
+  // 進行
+  if (G.phase === "ready") {
+    G.maxSeen = people.length;
+    if (cfg.mode === "solo") { if (people.length) { if (G.readyOk == null) G.readyOk = tn; if (tn - G.readyOk > 2) begin(G); } else G.readyOk = null; }
+  } else if (G.phase === "intro") { if (el >= G.introLen) nextQ(G); }
+  else if (G.phase === "ask") {
+    const END = G.askLen + G.ansLen;
+    // 読みおわったあと、映っている全員が1秒こたえ続けたら 早めに答えあわせ
+    const all = people.length > 0 && people.every(p => p.ans);
+    if (all && el >= G.askLen) { if (G.allSince == null) G.allSince = tn; } else G.allSince = null;
+    if (G.allSince != null && tn - G.allSince >= 1.0) { sample(G); toDrum(G); }
+    else { if (el >= END - 0.6 * FAST) sample(G); if (el >= END) toDrum(G); }
+  }
+  else if (G.phase === "drum") { if (el >= T_DRUM) reveal(G); }
+  else if (G.phase === "reveal") { if (!G.hold && el >= G.revLen) { $("btnHold").hidden = true; setPhase(G, "next"); } }
+  else if (G.phase === "next") { if (el >= T_NEXT) nextQ(G); }
+  for (const p of people) drawPerson(p, G);
+  drawPanel(G, tn, el);
+  drawGauge(G);
+  drawFx(G, tn);
+  const ccx = CAM.x + CAM.w / 2;
+  if (G.phase === "ready") {
+    text(g, people.length ? `${people.length}人 みえています` : "カメラの まえに すわってね", ccx, CAM.y + 56, 48, people.length ? C.green : C.accent, { maxW: CAM.w - 30 });
+    text(g, cfg.mode === "solo" ? "うつると じどうで はじまります" : "みんな うつったら「はじめる」", ccx, CAM.y + 116, 32, C.ink, { maxW: CAM.w - 30 });
+  }
+  if (G.phase === "intro") { text(g, "はじめます！", ccx, CAM.y + CAM.h * 0.25, 90, C.blue, { maxW: CAM.w - 40 }); const n = Math.ceil(G.introLen - el); if (n > 0 && n <= 3) text(g, String(n), ccx, CAM.y + CAM.h * 0.25 + 110, 90, C.ink); }
+  if (G.phase === "ask" && el >= G.askLen) {
+    const left = Math.ceil(G.askLen + G.ansLen - el);
+    if (left > 0 && left <= 5) text(g, String(left), ccx, CAM.y + 70, 90, C.accent);
+  }
+  if (G.phase === "drum") text(g, "せいかいは…", ccx, CAM.y + CAM.h * 0.25, 90, C.ink, { maxW: CAM.w - 40 });
+  if (G.phase === "reveal" && G.res) {
+    const b = G.res, n = b.marks.length;
+    g.save(); const k = Math.min(1, el / 0.2); g.translate(ccx, CAM.y + 80); g.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
+    if (!n) text(g, "みえないよ", 0, 0, 80, C.accent, { maxW: CAM.w - 30 });
+    else if (n === 1) text(g, b.ok ? "せいかい！" : "ざんねん！", 0, 0, 96, b.ok ? C.red : C.blue, { maxW: CAM.w - 30 });
+    else text(g, `${n}人中 ${b.ok}人 せいかい！`, 0, 0, 72, C.red, { maxW: CAM.w - 30 });
+    g.restore();
+  }
+}
+function drawPerson(p, G) {
+  const J = p.J, lw = Math.max(10, p.sw * 0.16);
+  g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); g.lineCap = "round";
+  const seg = (a, b) => { if (!a || !b) return; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineWidth = lw + 6; g.strokeStyle = "rgba(43,33,24,.7)"; g.stroke(); g.lineWidth = lw; g.strokeStyle = "#fff"; g.stroke(); };
+  const mid = { x: p.x, y: p.y }; seg(mid, { x: p.x, y: p.y + p.sw * 1.6 }); seg(J.LS, J.RS); seg(J.LS, J.LE); seg(J.LE, J.LW); seg(J.RS, J.RE); seg(J.RE, J.RW);
+  g.beginPath(); g.arc(J.nose.x, J.nose.y, p.sw * 0.42, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 6; g.strokeStyle = "rgba(43,33,24,.7)"; g.stroke();
+  // こたえている間は 頭の上に いまのこたえを出す
+  if (p.ans && (G.phase === "ask" || G.phase === "ready" || G.phase === "intro")) {
+    const r = Math.max(26, p.sw * 0.42), x = p.x, y = J.nose.y - p.sw * 1.0 - r;
+    g.beginPath(); g.arc(x, y, r * 1.45, 0, Math.PI * 2); g.fillStyle = "rgba(255,255,255,.92)"; g.fill();
+    mark(g, p.ans, x, y, r * 0.85, null, r * 0.32);
+  }
+  g.restore();
+}
+function drawPanel(G, tn, el) {
+  const { x, y, w, h } = PANEL; g.fillStyle = C.cream; g.fillRect(x, y, w, h);
+  const pad = 20;
+  if (G.q) {
+    text(g, `だい${G.qn}もん`, x + pad, y + 40, 38, C.ink, { align: "left", stroke: false });
+    text(g, `${G.qn} / ${G.total}`, x + w - pad, y + 40, 30, C.muted, { align: "right", stroke: false });
+    if (G.q.s !== "all") text(g, `${SEASON_NAME[G.q.s]}の もんだい`, x + w / 2, y + 40, 28, C.green, { stroke: false, maxW: w * 0.36 });
+  }
+  // 上：もんだい（答えあわせでは 答えと解説）
+  const qh = Math.round((h - 72) * (LAND ? 0.5 : 0.48)), qb = { x: x + pad, y: y + 72, w: w - pad * 2, h: qh };
+  const rev = G.phase === "reveal" || G.phase === "next";
+  rr(g, qb.x, qb.y, qb.w, qb.h, 28); g.fillStyle = C.card; g.fill(); g.lineWidth = 8;
+  g.strokeStyle = rev ? (G.q.a ? C.red : C.blue) : G.phase === "ask" ? C.accent : C.line; g.stroke();
+  const inner = { x: qb.x + 24, y: qb.y + 16, w: qb.w - 48, h: qb.h - 32 };
+  if (G.phase === "ready" || G.phase === "intro") {
+    drawWrapped(g, "もんだいを よく きいて、ポーズで こたえてね", inner.x, inner.y, inner.w, inner.h, 60, C.ink);
+  } else if (G.q && rev) {
+    const ah = inner.h * 0.42, px = Math.min(64, ah * 0.7), r = Math.min(ah * 0.4, 50), lab = "せいかいは";
+    g.save(); g.font = FONT(px); const lw2 = g.measureText(lab).width; g.restore();
+    const sx = inner.x + inner.w / 2 - (lw2 + 20 + r * 2) / 2, k = Math.min(1, el / 0.25);
+    text(g, lab, sx, inner.y + ah / 2, px, C.ink, { align: "left", stroke: false });
+    mark(g, G.q.a ? "maru" : "batsu", sx + lw2 + 20 + r, inner.y + ah / 2, r * (0.5 + 0.5 * k), null, r * 0.34);
+    drawWrapped(g, G.q.e, inner.x, inner.y + ah, inner.w, inner.h - ah, 46, C.ink, 700);
+  } else if (G.q) {
+    drawWrapped(g, G.q.q, inner.x, inner.y, inner.w, inner.h, 62, C.ink);
+  }
+  // こたえる時間のバー
+  const barY = qb.y + qb.h + 12;
+  if (G.phase === "ask") {
+    const tot = G.askLen + G.ansLen, k = el < G.askLen ? 1 : Math.max(0, 1 - (el - G.askLen) / G.ansLen);
+    g.fillStyle = C.line; g.fillRect(x + 30, barY, w - 60, 14); g.fillStyle = el < G.askLen ? "#e8d6bd" : C.accent; g.fillRect(x + 30, barY, (w - 60) * k, 14);
+  }
+  // 下：〇 と × のカード（お手本の絵と、いまの人数）
+  const cy = barY + 26, ch = y + h - cy - 16, cw = (w - pad * 3) / 2;
+  const cnt = { maru: 0, batsu: 0 }; for (const p of people) if (p.ans) cnt[p.ans]++;
+  const showCnt = G.phase === "ask" && G.players > 1;
+  [["maru", "まる", C.red, "#ffe3e6"], ["batsu", "ばつ", C.blue, "#e2eefc"]].forEach(([k, name, col, bg], i) => {
+    const bx = x + pad + i * (cw + pad), right = G.q && (G.q.a ? "maru" : "batsu") === k;
+    const dim = rev && !right;
+    g.save(); g.globalAlpha = dim ? 0.35 : 1;
+    rr(g, bx, cy, cw, ch, 24); g.fillStyle = bg; g.fill(); g.lineWidth = rev && right ? 10 : 5; g.strokeStyle = col; g.stroke();
+    // まん中に お手本の絵、左に 〇／×、右に よみかた（人数）
+    const pb = { x: bx + cw * 0.3, y: cy + 8, w: cw * 0.4, h: ch - 16 };
+    drawPicto(g, POSE[k], pb, C.ink, bg);
+    const r = Math.min(cw * 0.11, ch * 0.2);
+    mark(g, k, bx + cw * 0.15, cy + ch / 2, r, col, r * 0.32);
+    text(g, name, bx + cw * 0.85, cy + ch / 2 - (showCnt ? ch * 0.15 : 0), Math.min(48, cw * 0.12), col, { stroke: false });
+    if (showCnt) text(g, `${cnt[k]}人`, bx + cw * 0.85, cy + ch / 2 + ch * 0.18, Math.min(56, cw * 0.14), col, { stroke: false });
+    g.restore();
+  });
+}
+function drawGauge(G) {
+  if (G.phase === "ready" || G.players <= 1) return;
+  const pad = 18, bh = 48, y = CAM.y + CAM.h - bh - 90, x = CAM.x + pad, w = CAM.w - pad * 2;
+  const k = (G.gauge - G.goal * G.full) / G.goal, kk = G.full && k <= 0 ? 1 : k;
+  rr(g, x, y, w, bh, bh / 2); g.fillStyle = "rgba(255,255,255,.85)"; g.fill();
+  if (kk > 0) { rr(g, x, y, Math.max(bh, w * Math.min(1, kk)), bh, bh / 2); g.fillStyle = C.yellow; g.fill(); }
+  g.lineWidth = 4; g.strokeStyle = C.ink; rr(g, x, y, w, bh, bh / 2); g.stroke();
+  text(g, G.full ? `チームゲージ（まんたん ${G.full}かい！）` : "チームゲージ", x + w / 2, y + bh / 2 + 1, 28, C.ink, { maxW: w - 20 });
+}
+function drawFx(G, tn) {
+  G.fx = G.fx.filter(f => tn - f.t < 3);
+  for (const f of G.fx) {
+    const k = tn - f.t; if (k < 0) continue;
+    if ((f.kind === "ok" || f.kind === "ng") && k < 2.2) {
+      const r = Math.max(28, f.sw * 0.5) * Math.min(1, k / 0.15);
+      g.save(); g.globalAlpha = k < 1.8 ? 1 : 1 - (k - 1.8) / 0.4;
+      g.beginPath(); g.arc(f.x, f.y, r * 1.5, 0, Math.PI * 2); g.fillStyle = "rgba(255,255,255,.9)"; g.fill();
+      if (f.kind === "ok") mark(g, "maru", f.x, f.y, r, C.red, Math.max(8, r * 0.28));
+      else text(g, "おしい", f.x, f.y, Math.max(22, r * 0.75), C.blue, { stroke: false });
+      g.restore();
+    }
+    if (f.kind === "fireworks" && k < 2.6) {
+      for (let j = 0; j < 4; j++) {
+        const cx = CAM.x + CAM.w * (0.2 + 0.2 * j), cy = CAM.y + CAM.h * (0.22 + 0.1 * (j % 2)), kk = Math.max(0, k - j * 0.25), R = kk * 260;
+        if (kk <= 0 || kk > 1.6) continue;
+        g.save(); g.globalAlpha = 1 - kk / 1.6;
+        for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; g.fillStyle = [C.red, C.yellow, "#ffffff", C.blue][i % 4]; g.beginPath(); g.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R + kk * kk * 60, 9, 0, Math.PI * 2); g.fill(); }
+        g.restore();
+      }
+      text(g, "ゲージ まんたん！", CAM.x + CAM.w / 2, CAM.y + CAM.h * 0.5, 80, C.red, { maxW: CAM.w - 30 });
+    }
+  }
+}
+
+// ---------- ボタン ----------
+async function openCamera() {
+  const tries = [{ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }, { video: true, audio: false }];
+  let last; for (const c of tries) { try { return await navigator.mediaDevices.getUserMedia(c); } catch (e) { last = e; if (e && e.name === "NotAllowedError") break; } } throw last;
+}
+let modelReadyResolve; const modelReady = new Promise(r => { modelReadyResolve = r; });
+let quizReadyResolve; const quizReady = new Promise(r => { quizReadyResolve = r; });
+$("btnCam").addEventListener("click", async () => {
+  ensureAudio();
+  try {
+    if (!video.srcObject) { if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error("unsupported"); setStatus("カメラを じゅんびしています…"); video.srcObject = await openCamera(); }
+    await video.play();
+  } catch (e) { console.error(e); setStatus(e && e.name === "NotAllowedError" ? "カメラが 許可されていません。ブラウザの設定で カメラを 許可してください。" : "カメラを ひらけませんでした。「おためし」なら すぐ ためせます。", true); return; }
+  setStatus("じゅんびちゅう…"); if (!(await quizReady) || !(await modelReady)) return;
+  try { await ensureLandmarker(cfg.mode === "solo" ? 1 : MAXP); } catch (e) { setStatus("判定の じゅんびが できませんでした", true); return; }
+  setStatus("じゅんびOK"); newGame("camera");
+});
+$("btnDemo").addEventListener("click", async () => { ensureAudio(); if (!(await quizReady)) return; newGame("demo"); if (/[?&]autodemo/.test(location.search)) begin(game); });
+$("btnStart").addEventListener("click", () => { if (game) { ensureAudio(); begin(game); } });
+// 答えあわせの画面で止めて、お話しする時間をとる
+$("btnHold").addEventListener("click", () => {
+  const G = game; if (!G || G.phase !== "reveal") return;
+  G.hold = !G.hold; $("btnHold").textContent = G.hold ? "つぎへ" : "とめる";
+  if (!G.hold) { $("btnHold").hidden = true; setPhase(G, "next"); }
+});
+$("btnQuit").addEventListener("click", goHome);
+$("game").addEventListener("click", () => { if (game && game.phase === "ready") begin(game); });
+
+// ---------- はじめに ----------
+renderChips();
+try { await document.fonts.load(FONT(40)); } catch {}
+requestAnimationFrame(drawHome);
+try { const r = await fetch("quiz.json"); if (!r.ok) throw new Error(r.status); QUIZ = await r.json(); quizReadyResolve(true); }
+catch (e) { console.error(e); setStatus("もんだいを よみこめませんでした", true); quizReadyResolve(false); }
+if (/[?&]autodemo/.test(location.search)) { const m = location.search.match(/mode=(\w+)/); if (m) cfg.mode = m[1]; $("btnDemo").click(); }
+try {
+  const base = new URL(ASSET + "lib/", location.href).href;
+  vision = await import(base + "vision_bundle.mjs");
+  fileset = await vision.FilesetResolver.forVisionTasks(base + "wasm");
+  const r = await fetch(new URL(ASSET + "models/pose_landmarker_lite.task.wasm", location.href).href);
+  if (!r.ok) throw new Error("モデルを取得できません (" + r.status + ")");
+  modelBuf = new Uint8Array(await r.arrayBuffer());
+  if (QUIZ.length) setStatus("じゅんびOK！「カメラで はじめる」を おしてください"); modelReadyResolve(true);
+} catch (e) { console.error(e); setStatus("じゅんびが できませんでした。「おためし」は あそべます。", true); modelReadyResolve(false); }
+}
+</script>
+</body></html>

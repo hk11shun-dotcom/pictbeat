@@ -1,4 +1,4 @@
-// 声（号令・声かけ）を音声ファイルから Web Audio で鳴らす（体操・旗あげ共通）
+// 声（号令・声かけ）を音声ファイルから Web Audio で鳴らす（体操・旗あげ・クイズ共通）
 //  iPhoneのSafariでは speechSynthesis で話すとカメラ映像が止まり（WebKit Bug 218815）、
 //  話しはじめも0.5秒ほど遅れるため、声は前もって作った音声ファイル（voice/*.mp3、tools/make_voice.py で作成）を使う。
 //  kVoice.load(ctx) で全部を読みこみ、kVoice.play(ctx, out, ["mazu", "mv_banzai"]) で続けて鳴らす（戻り値は秒数）。
@@ -10,10 +10,13 @@
   const base = new URL("voice/", document.currentScript ? document.currentScript.src : location.href).href;
   const buf = {}, GAP = 0.12;
   let loading = null, current = [];
-  function load(ctx) {
-    if (!loading) loading = Promise.all(IDS.map(async (id) => {
+  const asked = new Set();
+  // more: ゲームごとに足すセリフ（クイズの問題など）
+  function load(ctx, more = []) {
+    const todo = [...IDS, ...more].filter(id => !asked.has(id)); todo.forEach(id => asked.add(id));
+    loading = Promise.all([loading, ...todo.map(async (id) => {
       try { const r = await fetch(base + id + ".mp3"); if (!r.ok) return; buf[id] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) { console.warn("voice", id, e); }
-    }));
+    })]);
     return loading;
   }
   const dur = (ids) => ids.reduce((s, id) => s + (buf[id] ? buf[id].duration + GAP : 0), 0);

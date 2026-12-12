@@ -11,6 +11,7 @@
     burpee:  { name: "バーピージャンプ", mets: 8.0 },
     kaigo:   { name: "すわって ピクト体操", mets: 2.3 },
     hata:    { name: "旗あげゲーム", mets: 2.3 },
+    quiz:    { name: "なつかし 〇×クイズ", mets: 2.0 },
   };
   // 食べ物（だいたいのカロリー）。小さい順
   const FOODS = [

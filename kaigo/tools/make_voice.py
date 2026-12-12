@@ -24,10 +24,24 @@ LINES = {
     "mv_sideR": "体をゆっくり右にたおしましょう", "mv_sideL": "こんどは左にたおしましょう", "mv_guts": "力こぶを作りましょう。ぐっと！",
     "mv_finale": "最後に大きく、ばんざい！",
     "p_subarashii": "すばらしい！", "p_jouzu": "じょうず！", "p_batchiri": "ばっちり！", "oshii": "おしい！ドンマイ！",
+    # 〇×クイズ
+    "intro_quiz": "まるばつクイズを はじめます。まるは、頭の上で 両手で わっか。ばつは、胸の前で 腕を クロスです。",
+    "think": "まるか、ばつか、ポーズで こたえてね",
+    "ans_maru": "正解は、まる！", "ans_batsu": "正解は、ばつ！",
+    **{f"mon{i}": f"第{i}問" for i in range(1, 11)},
 }
+# クイズの問題と解説（quiz.json）
+_qpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "quiz.json")
+import json
+for _q in json.load(open(_qpath, encoding="utf-8")):
+    LINES["q_" + _q["id"]] = _q["q"].replace(" ", "")
+    LINES["e_" + _q["id"]] = _q["e"].replace(" ", "")
 out = sys.argv[1] if len(sys.argv) > 1 else "voice"
 os.makedirs(out, exist_ok=True)
+only = set(sys.argv[2:])   # 名前を並べると、そのセリフだけ作り直す
 for key, text in LINES.items():
+    if only and key not in only: continue
+    text = text.replace(" ", "")
     x, sr = pyopenjtalk.tts(text, speed=0.92, half_tone=2.0)
     x = x / max(1.0, np.abs(x).max()) * 30000          # 音量をそろえる
     # 前後の無音を切る（鳴らした瞬間に声が出るように）
