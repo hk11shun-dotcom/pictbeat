@@ -48,6 +48,10 @@ body.land .wrap { max-width: 1100px; }
 body.land .stage { width: min(100%, calc(86svh * var(--ar, 1.778))); }
 body.land .panelover { gap: 6px; padding: 12px 20px; }
 body.land .result-title { font-size: 2rem !important; } body.land .result-score { font-size: 1.8rem; }
+.result-body { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.result-body > div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+body.land .result-body { flex-direction: row; justify-content: center; align-items: center; gap: 24px; }
+body.land .result-body .pc-burn { max-width: 340px; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .panelover {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
@@ -75,7 +79,7 @@ body.land .result-title { font-size: 2rem !important; } body.land .result-score 
 .backbtn { flex: 0 0 auto; padding: 6px 14px; font-size: .85rem; }
 .songname { font-weight: 700; color: var(--muted); font-size: .9rem; letter-spacing: .06em; }
 .notice { margin: 0; font-size: .85rem; font-weight: 700; color: var(--ink); background: var(--accent); border-radius: 10px; padding: 6px 12px; max-width: 34ch; }
-.howto { font-size: .9rem; max-width: 30ch; color: var(--fg); }
+.howto { font-size: .9rem; max-width: 30ch; color: var(--fg); margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
 .result-title { font-family: var(--font-display); font-size: clamp(2.2rem, 12vw, 3.4rem); line-height: 1; }
 .result-title.win { color: var(--accent); } .result-title.lose { color: var(--muted); }
 .result-score { font-family: var(--font-display); font-size: 2.4rem; font-variant-numeric: tabular-nums; }
@@ -165,7 +169,7 @@ code { font-size: .85em; background: var(--bg); padding: 1px 5px; border-radius:
     <summary>あそびかた・しくみ</summary>
     <ul>
       <li>iPhoneを立てかけて、頭から足首まで映るように2〜3m離れます。画面まん中の白い人型（ゲート）に重なると曲が始まります。</li>
-      <li>ノーツ（黄色いカード）は右上の奥に現れて、約3秒かけてまん中のゲートまで近づいてきます。受付はゲートに重なる0.5秒前から0.45秒後まで（ゲートが緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK。ゲートちょうど（0.3秒前〜0.3秒後）に決めて一致度が PERFECTライン 以上なら PERFECT。間に合わなければ BAD です。</li>
+      <li>ノーツ（カード）は奥に現れて、約3秒かけてまん中のゲートまで近づいてきます。受付はゲートに重なる0.5秒前から0.45秒後まで（ゲートが緑になります）。その間に OKライン 以上のポーズを少しの間キープできれば OK。ゲートちょうど（0.3秒前〜0.3秒後）に決めて一致度が PERFECTライン 以上なら PERFECT。間に合わなければ BAD です。</li>
       <li>腕・脚の8部位の向きをお手本と比べます。かんたん：12°以内で満点・50°で0点、1か所でも約35°ずれたら不成立、キープ0.25秒、OKライン75%。ふつう（ゆるめ）：18°以内で満点・65°で0点、1か所のずれは約55°まで許す、キープ0.15秒、OKライン60%。ふつうで増えるポーズ（ひざタッチ・しゃがむ・大の字・片足横・ななめ）はさらにゆるく、角度の許容1.25倍・1か所のずれは問わない・OKライン10%下げ。</li>
       <li>最初に白い人型が出たら、それに重なる位置まで下がってください。重なると自動で曲が始まります。</li>
       <li>判定は前回の検証と同じく、左右の上腕・前腕・もも・すねの8部位の向きを比べています。左右は画面の見た目どおり（鏡と同じ）です。</li>
@@ -392,7 +396,7 @@ function applyLayout(land) {
   // 判定ゲート（自分の姿を重ねる枠）・ノーツが出てくる奥の点・NEXT欄
   const gh = land ? H * 0.78 : H * 0.52;
   GATE = { x: W / 2, y: land ? H * 0.56 : H * 0.655, h: gh, w: gh * 0.62 };
-  FAR = land ? { x: W * 0.7, y: H * 0.22 } : { x: W * 0.8, y: H * 0.25 };
+  FAR = land ? { x: W * 0.62, y: H * 0.16 } : { x: GATE.x, y: H * 0.2 };   // 縦はゲートの真上から、まっすぐ入ってくる（横は高さに余裕がないので、ななめを弱めただけ）
   GUIDE_BOX = { x: CAM.w * 0.18, y: CAM.h * 0.05, w: CAM.w * 0.64, h: CAM.h * 0.9 };   // 小窓の中の立ち位置の人型（小窓の座標）
   cv.width = W; cv.height = H; ghost.width = CAM.w; ghost.height = CAM.h;
   document.body.classList.toggle("land", land); fitStage();
@@ -691,6 +695,7 @@ function newGame(m, rolled) {
   const comp = actx.createDynamicsCompressor(); bus.connect(comp).connect(actx.destination);
   mode = m;
   game = {
+    kcal0: pictCal.dayKcal(),   // 始める前の今日の消費カロリー（横画面の燃焼メーター用）
     t0: null, phase: m === "camera" ? "position" : "play", okSince: null, spb, bus, comp,
     notes: decorate((SONG.endless ? [] : chartFor(SONG, DIFF)).map((n, i) => ({ ...n, id: i, time: n.beat * spb, best: 0, grade: null, gradeT: 0 }))),
     beats: SONG.endless ? [] : Array.from({ length: SONG.endBeat + 8 }, (_, b) => ({ b, time: b * spb, spb })),
@@ -921,7 +926,11 @@ function finish() {
   rows.append(el("span", null, "最大コンボ"), el("span", null, `${G.maxCombo} / ${total}`));
   p.append(rows);
   // 消費カロリー（遊んだ時間 × 運動の強さ × 体重）
-  p.append(pictCal.record("pose", Math.max(0, Math.min(G.endTime, songTime())), { demo: mode === "demo" }));
+  // 横画面ではスコアの欄とkcalを左右に並べて、下のボタンと重ならないようにする
+  const body = el("div", "result-body"), left = el("div");
+  while (p.children.length > 2) left.appendChild(p.children[2]);
+  body.append(left, pictCal.record("pose", Math.max(0, Math.min(G.endTime, songTime())), { demo: mode === "demo" }));
+  p.append(body);
   const again = el("button", "primary", "もう一回"); again.type = "button";
   again.addEventListener("click", () => newGame(mode));
   const back = el("button", null, "メニューへ"); back.type = "button";
@@ -954,7 +963,11 @@ function finishEndless(G) {
   rows.append(el("span", "b", "BAD"), el("span", "b", String(G.counts.BAD)));
   rows.append(el("span", null, "最大コンボ"), el("span", null, String(G.maxCombo)));
   p.append(rows);
-  p.append(pictCal.record("endless", Math.max(0, G.overT ?? 0), { demo: mode === "demo" }));
+  // 横画面ではスコアの欄とkcalを左右に並べて、下のボタンと重ならないようにする
+  const body = el("div", "result-body"), left = el("div");
+  while (p.children.length > 2) left.appendChild(p.children[2]);
+  body.append(left, pictCal.record("endless", Math.max(0, G.overT ?? 0), { demo: mode === "demo" }));
+  p.append(body);
   const again = el("button", "primary", "もう一回"); again.type = "button";
   again.addEventListener("click", () => newGame(mode));
   const back = el("button", null, "メニューへ"); back.type = "button";
@@ -968,7 +981,7 @@ function finishEndless(G) {
 const FONT = (px) => `${px}px "Dela Gothic One", "Hiragino Sans", sans-serif`;
 const COLORS = { PERFECT: TH.perfect, OK: TH.ok, BAD: TH.miss };
 
-function drawPictogram(c, angles, box, color, thick = 0.14, hi = null, hiColor = "#e0247a") {
+function drawPictogram(c, angles, box, color, thick = 0.14, hi = null, hiColor = "#ffffff") {
   const dir = (deg, len, from) => ({ x: from.x + Math.cos(deg * Math.PI / 180) * len, y: from.y - Math.sin(deg * Math.PI / 180) * len });
   const sh = { x: 0, y: 0.08 }, neck = { x: 0, y: 0 }, hip = { x: 0, y: 1 }, lh = { x: -0.06, y: 1 }, rh = { x: 0.06, y: 1 };
   const LE = dir(angles.LUA, 0.5, sh), LW = dir(angles.LFA, 0.46, LE), RE = dir(angles.RUA, 0.5, sh), RW = dir(angles.RFA, 0.46, RE);
@@ -984,8 +997,11 @@ function drawPictogram(c, angles, box, color, thick = 0.14, hi = null, hiColor =
   c.strokeStyle = color; c.fillStyle = color; c.lineCap = "round"; c.lineJoin = "round";
   const poly = (...ps) => { c.beginPath(); ps.map(T).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); };
   c.lineWidth = lw * 1.5; poly(neck, hip); c.lineWidth = lw;
-  // 動かす腕・足（hi）は色を変えて目立たせる
-  const seg = (a, b, key) => { c.strokeStyle = hi && hi.includes(key) ? hiColor : color; poly(a, b); };
+  // 動かす腕・足（hi）は白（黒い縁どり）で目立たせる。赤は「ずれ」専用なのでピンクは使わない
+  const seg = (a, b, key) => {
+    if (hi && hi.includes(key)) { c.strokeStyle = color; c.lineWidth = lw * 1.45; poly(a, b); c.strokeStyle = hiColor; c.lineWidth = lw * 0.75; poly(a, b); c.lineWidth = lw; }
+    else { c.strokeStyle = color; poly(a, b); }
+  };
   seg(sh, LE, "LUA"); seg(LE, LW, "LFA"); seg(sh, RE, "RUA"); seg(RE, RW, "RFA");
   seg(lh, LK, "LTH"); seg(LK, LA, "LSH"); seg(rh, RK, "RTH"); seg(RK, RA, "RSH"); c.strokeStyle = color;
   const h = T(head); c.beginPath(); c.arc(h.x, h.y, headR * s, 0, Math.PI * 2); c.fill();
@@ -1124,11 +1140,30 @@ function drawHud(t) {
   g.fillText(G.score.toLocaleString("ja-JP"), 700, 150);
   g.font = FONT(18); g.fillStyle = TH.muted; g.fillText("SCORE", 700, 180);
   g.textAlign = "left";
-  if (G.combo >= 2) { g.fillStyle = TH.note; g.font = FONT(40); g.fillText(`${G.combo}`, bx, 150); g.font = FONT(18); g.fillText("COMBO", bx, 180); }
+  if (G.combo >= 2) { g.fillStyle = TH.gold; g.font = FONT(40); g.fillText(`${G.combo}`, bx, 150); g.font = FONT(18); g.fillText("COMBO", bx, 180); }
 }
 
 // ---------- コンボで照明が育つ：10・20・30コンボで背景がだんだん明るく、色も変わる。ミスでゆっくり暗くなる ----------
 const LIGHTS = [null, [127, 231, 255], [199, 125, 255], [255, 210, 63]];
+// 横画面の左の余白：大きいコンボ数と、今日の目標までの燃焼メーター
+function drawSide(t) {
+  const G = game, x0 = 28, x1 = GATE.x - GATE.w / 2 - 40, cx = (x0 + x1) / 2, w = x1 - x0;
+  if (w < 200 || G.phase === "position") return;
+  g.save(); g.textAlign = "center"; g.textBaseline = "alphabetic";
+  if (G.combo >= 2) {
+    g.font = FONT(120); g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.8)"; g.strokeText(String(G.combo), cx, 340, w); g.fillStyle = TH.gold; g.fillText(String(G.combo), cx, 340, w);
+    g.font = FONT(30); g.fillStyle = TH.gold; g.fillText("COMBO", cx, 380);
+  }
+  const sec = SONG.endless ? (G.overT ?? Math.max(0, t)) : Math.max(0, Math.min(G.endTime, t));
+  const now = (G.kcal0 || 0) + pictCal.kcalOf(SONG.endless ? "endless" : "pose", sec, pictCal.weight()), goal = pictCal.goal(), k = Math.min(1, now / goal);
+  const y = 560, bh = 22;
+  g.font = `700 24px "Zen Kaku Gothic New", sans-serif`; g.fillStyle = TH.fg; g.fillText(`今日の燃焼 ${now < 10 ? now.toFixed(1) : Math.round(now)} / ${goal} kcal`, cx, y - 16, w);
+  roundRect(x0, y, w, bh, bh / 2); g.fillStyle = "rgba(13,17,36,.85)"; g.fill();
+  if (k > 0.01) { const gr = g.createLinearGradient(x0, 0, x0 + w, 0); gr.addColorStop(0, TH.gold); gr.addColorStop(1, "#ff7a3d"); roundRect(x0, y, Math.max(bh, w * k), bh, bh / 2); g.fillStyle = gr; g.fill(); }
+  g.font = `700 22px "Zen Kaku Gothic New", sans-serif`; g.fillStyle = TH.gold;
+  g.fillText(now >= goal ? "今日の目標たっせい！" : `あと ${Math.max(0.1, goal - now).toFixed(1)} kcal で今日の★`, cx, y + bh + 32, w);
+  g.restore();
+}
 function drawComboLight(t) {
   const G = game, lv = G.combo >= 30 ? 3 : G.combo >= 20 ? 2 : G.combo >= 10 ? 1 : 0;
   G.lightK = (G.lightK || 0) + (lv - (G.lightK || 0)) * (lv > (G.lightK || 0) ? 0.08 : 0.03);
@@ -1230,7 +1265,7 @@ function drawNotes(t) {
   const G = game, L = APPROACH, vis = [];
   for (const n of G.notes) {
     const dt = n.time - t;
-    if (n.grade) { if (t - n.gradeT < 0.3) vis.push([n, 0]); continue; }   // 判定ずみはゲートの位置で消える
+    if (n.grade) { if (t - n.gradeT < 0.2) vis.push([n, 0]); continue; }   // 判定ずみはゲートの位置で消える
     if (dt < L) vis.push([n, Math.max(0, dt)]);
   }
   vis.sort((a, b) => b[1] - a[1]);
@@ -1240,8 +1275,8 @@ function drawNotes(t) {
     let a = s < 0.55 ? 1 : Math.max(0.28, 1 - (s - 0.55) / 0.45 * 0.72);
     a *= Math.min(1, (L - dt) / 0.35);
     if (n.grade) {   // 判定ずみ：ゲートの中で縮みながら消える
-      const k = (t - n.gradeT) / 0.3;
-      g.save(); g.translate(laneX(dt), cy); g.scale(1 - 0.25 * k, 1 - 0.25 * k); g.translate(-laneX(dt), -cy);
+      const k = (t - n.gradeT) / 0.2;
+      g.save(); g.translate(laneX(dt), cy); g.scale(1 - 0.4 * k, 1 - 0.4 * k); g.translate(-laneX(dt), -cy);
       drawCard(n, laneX(dt), cy, h, a * (1 - k), s, false);
       g.restore(); continue;
     }
@@ -1268,7 +1303,7 @@ function drawFx(t) {
       g.save(); g.globalAlpha = 1 - p * p; g.globalCompositeOperation = "lighter"; g.translate(f.x, f.y); g.rotate(p * 0.6);
       g.beginPath();
       for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, rr = i % 2 ? r : R; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-      g.closePath(); g.fillStyle = TH.note; g.fill(); g.lineWidth = 4; g.strokeStyle = "#ff9f1a"; g.stroke();
+      g.closePath(); g.fillStyle = TH.gold; g.fill(); g.lineWidth = 4; g.strokeStyle = "#ff9f1a"; g.stroke();
       g.beginPath(); g.arc(0, 0, r * 0.8 * (1 - p), 0, Math.PI * 2); g.fillStyle = "#ffffff"; g.fill();
       g.restore();
     }
@@ -1276,13 +1311,13 @@ function drawFx(t) {
       // 「白い人型に重なろう」と同じ位置に0.3秒だけ
       const s = k < 0.06 ? 0.7 + k / 0.06 * 0.3 : 1, M = msgPos();
       g.save(); g.translate(M.x, M.y); g.scale(s, s); g.translate(-M.x, -M.y);
-      centerText("ラストスパート！", 72, M.y, "#ff3b3b", null, M.x, false, M.w); g.restore();
+      centerText("ラストスパート！", 72, M.y, "#ff8a1a", null, M.x, false, M.w); g.restore();
     }
     if (f.kind === "gold" && k < 0.9) {
       // 金縁ノーツ成功：金の光の輪と「大ダメージ！」
       const p = Math.min(1, k / 0.5);
       g.save(); g.globalAlpha = 1 - k / 0.9; g.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + k; g.strokeStyle = TH.gold; g.lineWidth = 8; g.beginPath(); g.moveTo(GATE.x + Math.cos(a) * GATE.w * 0.3 * p, GATE.y + Math.sin(a) * GATE.h * 0.25 * p); g.lineTo(GATE.x + Math.cos(a) * GATE.w * 0.9 * p, GATE.y + Math.sin(a) * GATE.h * 0.6 * p); g.stroke(); }
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + k; g.strokeStyle = TH.gold; g.lineWidth = 8; g.beginPath(); g.moveTo(GATE.x + Math.cos(a) * GATE.w * 0.62, GATE.y + Math.sin(a) * GATE.h * 0.56); g.lineTo(GATE.x + Math.cos(a) * GATE.w * (0.62 + 0.5 * p), GATE.y + Math.sin(a) * GATE.h * (0.56 + 0.25 * p)); g.stroke(); }
       g.restore();
       if (!SONG.endless) { const M = msgPos(); g.save(); g.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.3; centerText("大ダメージ！", 64, M.y, TH.gold, null, M.x, false, M.w); g.restore(); }
       else { const M = msgPos(); g.save(); g.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.3; centerText("ゴールド ×2！", 60, M.y, TH.gold, null, M.x, false, M.w); g.restore(); }
@@ -1295,7 +1330,10 @@ function drawFx(t) {
       // 判定ゲートが判定の色に光って広がる（文字より先に色で伝える）
       const p = k / 0.35, gr = p * 40;
       g.save(); g.globalAlpha = 1 - p; g.lineWidth = 14 * (1 - p) + 3; g.strokeStyle = COLORS[f.grade]; g.shadowColor = COLORS[f.grade]; g.shadowBlur = 24;
-      roundRect(GATE.x - GATE.w / 2 - 6 - gr, GATE.y - GATE.h / 2 - 6 - gr, GATE.w + 12 + gr * 2, GATE.h + 12 + gr * 2, 20); g.stroke(); g.restore();
+      roundRect(GATE.x - GATE.w / 2 - 6 - gr, GATE.y - GATE.h / 2 - 6 - gr, GATE.w + 12 + gr * 2, GATE.h + 12 + gr * 2, 20); g.stroke();
+      // PERFECT は二重の輪、OK は一重（文字を読まなくても分かる）
+      if (f.grade === "PERFECT") { const g2 = gr * 1.8 + 14; g.lineWidth *= 0.6; roundRect(GATE.x - GATE.w / 2 - 6 - g2, GATE.y - GATE.h / 2 - 6 - g2, GATE.w + 12 + g2 * 2, GATE.h + 12 + g2 * 2, 24); g.stroke(); }
+      g.restore();
     }
     if (f.kind === "dmg" && k < 0.8) {
       // ダメージの数字はボスの顔の右上に出て、ふわっと上がって消える
@@ -1308,7 +1346,7 @@ function drawFx(t) {
       const s = k < 0.12 ? 0.6 + k / 0.12 * 0.4 : 1;
       const M = levelPos(); g.translate(M.x, M.y); g.scale(s, s);
       g.font = FONT(58); g.textAlign = "center"; g.textBaseline = "middle";
-      g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = TH.note; g.fillText(f.text, 0, 0);
+      g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText(f.text, 0, 0); g.fillStyle = TH.gold; g.fillText(f.text, 0, 0);
       g.font = FONT(32); g.lineWidth = 7; g.strokeText(f.sub, 0, 56); g.fillStyle = TH.perfect; g.fillText(f.sub, 0, 56);
       g.restore();
     }
@@ -1322,7 +1360,7 @@ function drawFx(t) {
       roundRect(-bw / 2, -big * 0.75, bw, big * 1.75, 22); g.fillStyle = "rgba(13,17,36,.88)"; g.fill();
       g.textAlign = "center"; g.textBaseline = "middle";
       g.fillStyle = COLORS[f.grade]; g.fillText(f.grade, 0, -big * 0.08);
-      g.font = FONT(26); g.fillStyle = f.when === "ぴったり" ? TH.note : TH.fg; g.fillText(sub, 0, big * 0.66);
+      g.font = `700 30px "Zen Kaku Gothic New", sans-serif`; g.fillStyle = f.when === "ぴったり" ? TH.gold : "#ffffff"; g.fillText(sub, 0, big * 0.66);
       g.restore();
     }
     g.restore();
@@ -1341,7 +1379,7 @@ function drawFx(t) {
     g.font = FONT(66); g.textAlign = "center"; g.textBaseline = "middle";
     const M = msgPos();
     g.lineWidth = 10; g.strokeStyle = "rgba(13,17,36,.85)"; g.strokeText("ボス撃破！", M.x, M.y, M.w);
-    g.fillStyle = TH.note; g.fillText("ボス撃破！", M.x, M.y, M.w); g.restore();
+    g.fillStyle = TH.gold; g.fillText("ボス撃破！", M.x, M.y, M.w); g.restore();
   }
 }
 
@@ -1362,10 +1400,10 @@ const levelPos = () => LAND ? { x: 698, y: 64 } : { x: W / 2, y: GATE.y + GATE.h
 // 始まる前のカウントは、ノーツのレーンとゲートに重ならないよう、上の得点の欄に出す（最初の1手を見やすく）
 function hudCount(text, color, sub) {
   g.save(); g.scale(HS, HS);
-  roundRect(240, 6, HUD_W - 246, HUD_H - 12, 18); g.fillStyle = "rgba(13,17,36,.96)"; g.fill();
+  const CX = 385; roundRect(210, 76, 350, HUD_H - 82, 18); g.fillStyle = "rgba(13,17,36,.96)"; g.fill();
   g.lineWidth = 3; g.strokeStyle = TH.a("note", .6); g.stroke();
-  centerText(text, 96, sub ? 80 : 102, color, null, (240 + HUD_W - 6) / 2, false, HUD_W - 270);
-  if (sub) { g.font = `700 26px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = TH.fg; g.fillText(sub, (240 + HUD_W - 6) / 2, 162, HUD_W - 270); }
+  centerText(text, sub ? 60 : 76, sub ? 118 : 138, color, null, CX, false, 330);
+  if (sub) { g.font = `700 22px "Zen Kaku Gothic New", sans-serif`; g.textAlign = "center"; g.fillStyle = TH.fg; g.fillText(sub, CX, 180, 330); }
   g.restore();
 }
 function panelText(text, size, _y, color, sub, disc) { const c = disc ? { x: GATE.x, y: GATE.y - GATE.h * 0.12, w: W - 40 } : msgPos(); centerText(text, size, c.y, color, sub, c.x, disc, c.w); }
@@ -1418,9 +1456,10 @@ function frame() {
     g.save(); g.globalAlpha = pos.ok ? 0.45 : 0.3; drawPictogram(g, POSES.attention.angles, { x: GATE.x - GATE.w / 2, y: GATE.y - GATE.h / 2, w: GATE.w, h: GATE.h }, pos.ok ? TH.ok : "#ffffff", 0.2); g.restore();
     if (G.okSince != null && now - G.okSince >= POS_HOLD) beginSong(G);
   }
-  // 床（奥行きレーン）→ 自分の棒人間（ゲートに大きく）→ 判定ゲート → カード の順に重ねる
+  // 床（奥行きレーン）→ 判定ゲート → カード → 自分の棒人間（いちばん手前） の順に重ねる
   if (G.phase !== "position") { drawComboLight(t); drawFloor(t); }
-  // 自分の棒人間：受付中だけ一致を色で見せる。判定した瞬間の色は少しのあいだ固定し、次のポーズへ移る途中は白
+  if (G.phase !== "position") { drawGate(t); drawNotes(t); }
+  // 自分の棒人間（カードより手前に描く）：受付中だけ一致を色で見せる。判定した瞬間の色は少しのあいだ固定し、次のポーズへ移る途中は白
   if (joints) {
     const focus = G.notes.find(n => !n.grade), open = focus && G.phase === "play" && t >= focus.time - WIN_BEFORE;
     const live = open ? matchPose(joints, POSES[focus.pose]) : null; G.liveScore = live ? live.score : 0;
@@ -1428,12 +1467,12 @@ function frame() {
     g.save(); g.beginPath(); g.rect(CAM.x, CAM.y, CAM.w, CAM.h); g.clip(); drawSkeleton(joints, per, 6); g.restore();
     drawSkeleton(toGate(joints), per, 14);
   }
-  if (G.phase !== "position") { drawGate(t); drawNotes(t); }
   if (SONG.endless || G.bonusT != null) drawFever(t);
   // 小窓のふち
   g.save(); g.lineWidth = 3; g.strokeStyle = "rgba(238,242,251,.5)"; g.strokeRect(CAM.x, CAM.y, CAM.w, CAM.h);
   g.fillStyle = "rgba(238,242,251,.7)"; g.font = FONT(16); g.textAlign = "left"; g.textBaseline = "top"; g.fillText("カメラ", CAM.x + 8, CAM.y + 6); g.restore();
   g.save(); g.scale(HS, HS); drawHud(t); g.restore();
+  if (LAND) drawSide(t);
   drawFx(t);
   if (G.bonusT != null) pictBonus.title(g, W / 2, LAND ? 70 : GATE.y - GATE.h / 2 - 100, t - G.bonusT, LAND ? 70 : 90, LAND ? 640 : W - 60);
 
@@ -1445,13 +1484,13 @@ function frame() {
     g.fillText("画面をタップすると、このまま始めます", camCX(), H - 40);
     if (hold > 0) { g.fillStyle = TH.ok; g.fillRect(CAM.x, CAM.y, CAM.w * hold, 10); }
   } else if (t < 0) {
-    hudCount(String(Math.ceil(-t)), TH.note, (mode === "demo" ? "まもなくスタート" : "その場所でスタート！") + `　♪ ${songLabel()}`);
+    hudCount(String(Math.ceil(-t)), TH.fg, (mode === "demo" ? "まもなくスタート" : "その場所でスタート！") + `　♪ ${songLabel()}`);
   } else if (t < 4 * G.spb) hudCount("READY", TH.fg, `♪ ${songLabel()}`);
-  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); hudCount(n === 1 ? "GO!" : String(n - 1), TH.note); }
+  else if (t < 8 * G.spb) { const n = 8 - Math.floor(t / G.spb); hudCount(n === 1 ? "GO!" : String(n - 1), n === 1 ? TH.perfect : TH.fg); }
   // 進行バー
   if (Number.isFinite(G.endTime)) {
     g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(0, H - 8, W, 8);
-    g.fillStyle = TH.note; g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
+    g.fillStyle = TH.a("fg", .7); g.fillRect(0, H - 8, W * Math.max(0, Math.min(1, t / G.endTime)), 8);
   }
 
   if (!G.finished && (t > G.endTime || (G.overT != null && t > G.overT + 1.6))) finish();
